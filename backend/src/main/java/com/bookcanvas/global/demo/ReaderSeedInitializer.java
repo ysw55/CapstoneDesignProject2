@@ -117,7 +117,7 @@ public class ReaderSeedInitializer implements ApplicationRunner {
             shopService.purchase(userId, reader.frame());
         }
         if (reader.background() != null || reader.frame() != null) {
-            authService.updateProfileSkin(userId, new ProfileSkinRequestDto(reader.background(), null, reader.frame()));
+            authService.updateProfileSkin(userId, new ProfileSkinRequestDto(reader.background(), null, reader.frame(), null));
         }
 
         List<Long> postIds = new ArrayList<>();

@@ -1,5 +1,6 @@
 package com.bookcanvas.domain.user.entity;
 
+import com.bookcanvas.domain.booktheme.BookProfileTheme;
 import com.bookcanvas.domain.quote.entity.Quote;
 import jakarta.persistence.*;
 import lombok.*;
@@ -74,6 +75,14 @@ public class User {
     /** 상점에서 구매한 상품 코드 목록 (쉼표 구분) */
     @Column(name = "owned_items", length = 500)
     private String ownedItems;
+
+    /**
+     * 적용 중인 책 완독 테마 (완독 인증한 책의 표지 감성 배너 + 아바타 테두리). 없으면 null.
+     * 테두리 장식(profileFrame)과 함께 쓰지 않는다.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "profile_book_theme_id", foreignKey = @ForeignKey(name = "fk_user_book_theme"))
+    private BookProfileTheme profileBookTheme;
 
     /**
      * 완독 인증 등으로 쌓이는 보상 포인트.
@@ -155,6 +164,11 @@ public class User {
 
     public void changeProfileFrame(String itemCode) {
         this.profileFrame = itemCode;
+    }
+
+    /** 책 완독 테마 적용 (null 이면 해제) — 완독 인증 여부는 호출하는 쪽에서 검증 */
+    public void changeProfileBookTheme(BookProfileTheme theme) {
+        this.profileBookTheme = theme;
     }
 
     /** 포인트 사용 (잔액 검증은 호출하는 쪽에서) */

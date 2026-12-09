@@ -17,5 +17,8 @@ public record ProfileSkinRequestDto(
         String profileImage,
 
         @Pattern(regexp = "^[A-Z0-9_]{1,30}$", message = "테두리 값이 올바르지 않아요.")
-        String profileFrame
+        String profileFrame,
+
+        /** 책 완독 테마 id (GET /api/books/completions/themes). null 이면 해제. 테두리 장식과 함께 고를 수 없음 */
+        Long bookThemeId
 ) {}

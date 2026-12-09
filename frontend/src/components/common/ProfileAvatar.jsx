@@ -1,12 +1,15 @@
 import React from 'react';
 import styled from 'styled-components';
 import { isLightColor } from '../../utils/format';
+import { ORNAMENT_PATHS } from '../bookTheme/themeShapes';
 
 /**
  * 닉네임 첫 글자 아바타. 완독 보상으로 받은 스킨(배경색/테두리색)이 있으면 그 색으로 칠한다.
+ * bookTheme(책 완독 테마)이 있으면 테두리 장식 대신 테마 링 + 장식 아이콘을 두른다 (서버가 둘 중 하나만 허용).
  */
-export default function ProfileAvatar({ name = '', background, border, image, frame, size = 44 }) {
+export default function ProfileAvatar({ name = '', background, border, image, frame, bookTheme, size = 44 }) {
   const initial = name.trim().charAt(0).toUpperCase() || '?';
+  const themeBorder = !frame && bookTheme?.spec ? bookTheme.spec.border : null;
   const circle = (
     <Circle
       aria-hidden
@@ -14,11 +17,26 @@ export default function ProfileAvatar({ name = '', background, border, image, fr
       $bg={background}
       $border={border}
       $frame={frame}
+      $themeBorder={themeBorder}
       $light={background ? isLightColor(background) : false}
     >
       {image ? <Photo src={image} alt="" /> : initial}
     </Circle>
   );
+  if (themeBorder) {
+    const ornament = ORNAMENT_PATHS[themeBorder.ornament];
+    const glyph = Math.max(12, Math.round(size * 0.3));
+    return (
+      <ThemeRingWrap aria-hidden $size={size} $ring={themeRing(themeBorder)}>
+        {circle}
+        {ornament && (
+          <Ornament viewBox="0 0 24 24" width={glyph} height={glyph} $size={size} focusable="false">
+            <path d={ornament} fill={themeBorder.ornamentColor ?? themeBorder.colors[0]} strokeWidth={2.5} strokeLinejoin="round" />
+          </Ornament>
+        )}
+      </ThemeRingWrap>
+    );
+  }
   // 그라데이션 링은 box-shadow 로 못 그리므로 바깥에 링 레이어를 두른다
   return RING_LAYERS[frame] ? (
     <RingWrap aria-hidden $size={size} $layer={RING_LAYERS[frame]}>
@@ -55,6 +73,23 @@ function frameShadow(frame, theme) {
   return m ? `0 0 0 3px #${m[1]}` : null;
 }
 
+/** 책 완독 테마 링: SOLID 단색, GRADIENT 색이 한 바퀴 도는 링, DOUBLE 은 box-shadow 두 줄(themeShadow) */
+function themeRing(border) {
+  const colors = border.colors?.length ? border.colors : ['#888888'];
+  if (border.style === 'DOUBLE') return null;
+  if (border.style === 'GRADIENT' && colors.length > 1) {
+    return `conic-gradient(from 200deg, ${[...colors, colors[0]].join(', ')})`;
+  }
+  return colors[0];
+}
+
+function themeShadow(border, theme) {
+  if (border.style !== 'DOUBLE') return `0 0 0 2px ${theme.colors.surface}`;
+  const outer = border.colors[0];
+  const inner = border.colors[1] ?? outer;
+  return `0 0 0 2px ${theme.colors.surface}, 0 0 0 4px ${inner}, 0 0 0 6px ${theme.colors.surface}, 0 0 0 8px ${outer}`;
+}
+
 const Photo = styled.img`
   width: 100%;
   height: 100%;
@@ -76,7 +111,10 @@ const Circle = styled.span`
   font-weight: 800;
   color: ${({ $bg, $light, theme }) => ($bg ? ($light ? '#212529' : '#FFFFFF') : theme.colors.accent)};
   background: ${({ $bg, theme }) => $bg ?? theme.colors.accentSoft};
-  box-shadow: ${({ $frame, $border, theme }) => frameShadow($frame, theme) ?? ($border ? `0 0 0 3px ${$border}` : 'none')};
+  box-shadow: ${({ $frame, $border, $themeBorder, theme }) =>
+    ($themeBorder ? themeShadow($themeBorder, theme) : null) ??
+    frameShadow($frame, theme) ??
+    ($border ? `0 0 0 3px ${$border}` : 'none')};
   transition:
     background ${({ theme }) => theme.motion.normal},
     box-shadow ${({ theme }) => theme.motion.normal};
@@ -108,5 +146,35 @@ const RingWrap = styled.span`
     border-radius: 50%;
     background: ${({ $layer }) => $layer.dot};
     z-index: 2;
+  }
+`;
+
+/* 책 완독 테마 링 (ring 이 null 이면 DOUBLE: Circle 의 box-shadow 가 그린다) */
+const ThemeRingWrap = styled.span`
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    background: ${({ $ring }) => $ring ?? 'transparent'};
+    z-index: 0;
+  }
+`;
+
+/* 장식 아이콘은 오른쪽 위에, 카드 바탕색 테두리를 둘러 어떤 배경에서도 보이게 */
+const Ornament = styled.svg`
+  position: absolute;
+  top: ${({ $size }) => -Math.round($size * 0.06) - 4}px;
+  right: ${({ $size }) => -Math.round($size * 0.06) - 4}px;
+  z-index: 2;
+  overflow: visible;
+
+  path {
+    stroke: ${({ theme }) => theme.colors.surface};
+    paint-order: stroke;
   }
 `;

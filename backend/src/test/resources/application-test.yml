@@ -17,6 +17,12 @@ jwt:
   secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LWZvci1ib29rY2FudmFzLXRlc3Rz
 
 app:
+  # 테스트는 실제 Gemini 를 부르지 않는다 (application-local.yml 에 키가 있어도) — AI 흐름은 가짜 클라이언트로 확인
+  gemini:
+    api-key: ""
+  book-theme:
+    upgrade-enabled: false
+    failure-backoff-ms: 0   # 재시도 테스트가 쉬지 않고 돌도록
   demo:
     seed-enabled: false   # 테스트는 깨끗한 DB 에서 시작
     login-enabled: true

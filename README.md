@@ -134,6 +134,13 @@ GEMINI_API_KEY: 발급받은-API-Key
 
 키는 서버에서만 쓰고 브라우저에 노출하지 않습니다. 한 사용자당 1분에 10번까지 부를 수 있습니다.
 
+같은 키로 **책 완독 테마**도 만듭니다. 어떤 책을 처음 완독 인증한 사람 때 표지와 제목을 보고 배너 · 아바타 테두리 테마를 **책마다 한 번** 만들어 저장하고,
+같은 책을 완독한 다른 사람은 AI 호출 없이 그 테마를 함께 씁니다(ISBN, 없으면 제목 + 저자로 같은 책 판단).
+AI 는 색 · 모양 이름(JSON)만 정하고 그림은 앱이 그리므로 화면에 AI 마크업이 들어가지 않습니다.
+키가 없거나 AI 가 실패해도 완독 인증은 그대로 되고 **기본 테마**가 열리며, 서버가 백그라운드에서 천천히 AI 테마로 바꿉니다
+(10초에 한 권, 책당 최대 3번, 실패하면 1분부터 최대 30분까지 쉬었다가 다시 시도).
+끄려면 `BOOK_THEME_UPGRADE_ENABLED=false`.
+
 ---
 
 ## ▶️ 실행 방법
@@ -247,7 +254,9 @@ DROP DATABASE bookcanvas;
 | PUT | `/api/books/completions/{id}/shelf` | 책을 다른 책장으로 옮기기 `{ "shelfId": 2 }` | JWT |
 | POST / DELETE | `/api/books/completions/{id}/archive` | 보관함으로 옮기기 · 책장으로 꺼내기 (인증한 책도 가능, 기록·포인트 유지) | JWT |
 | PUT | `/api/books/completions/order` | 책장 순서 저장 `{ "shelfId": 2, "completionIds": [그 책장 책 id를 원하는 순서로] }` | JWT |
-| POST | `/api/books/completion` | 완독 인증 (독후감 200자 이상) | JWT |
+| POST | `/api/books/completion` | 완독 인증 (독후감 200자 이상). 응답 `unlockedTheme` = 이 책의 완독 테마 (없으면 null) | JWT |
+| GET | `/api/books/completions/themes` | 내가 완독 인증한 책들의 프로필 테마 (최근 인증 순) | JWT |
+| PUT | `/api/auth/profile-skin` | 프로필 꾸미기 (`profileBackgroundColor`, `profileImage`, `profileFrame`, `bookThemeId`). 인증 안 한 책 테마 403 `BOOK_THEME_LOCKED`, 테두리 장식과 함께 400 `BOOK_THEME_WITH_FRAME` | JWT |
 | GET | `/api/quotes` | 커뮤니티 피드 | 선택 |
 | POST / PUT / DELETE | `/api/quotes[/{id}]` | 글쓰기 · 수정 · 삭제 | JWT |
 | POST | `/api/quotes/ai-suggestion` | AI 한 줄 작성 (`bookTitle`, `author?`, `tagLabel` → `suggestion`, 저장 안 함). 1분 10회 초과 429, 키 없음 503 | JWT |

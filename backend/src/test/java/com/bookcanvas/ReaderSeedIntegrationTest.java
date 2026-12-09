@@ -2,6 +2,7 @@ package com.bookcanvas;
 
 import com.bookcanvas.domain.book.entity.BookCompletion;
 import com.bookcanvas.domain.book.repository.BookCompletionRepository;
+import com.bookcanvas.domain.booktheme.BookProfileThemeRepository;
 import com.bookcanvas.domain.quote.repository.QuoteCommentRepository;
 import com.bookcanvas.domain.quote.repository.QuoteLikeRepository;
 import com.bookcanvas.domain.quote.repository.QuoteRepository;
@@ -75,6 +76,7 @@ class ReaderSeedIntegrationTest {
     @Autowired QuoteCommentRepository quoteCommentRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired ReaderSeedInitializer readerSeedInitializer;
+    @Autowired BookProfileThemeRepository bookProfileThemeRepository;
 
     private List<BookCompletion> shelfOf(User user) {
         return bookCompletionRepository.findAll().stream()
@@ -155,6 +157,31 @@ class ReaderSeedIntegrationTest {
                 .collect(Collectors.groupingBy(c -> c.getBook().getTitle(), Collectors.counting()));
         assertThat(readersPerBook.get("데미안")).isGreaterThanOrEqualTo(5);
         assertThat(readersPerBook.values().stream().filter(n -> n >= 3).count()).isGreaterThanOrEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("시드 회원도 완독 인증한 책마다 책 완독 테마가 열려 있고, 같은 책은 테마 하나를 함께 쓴다")
+    void bookThemes() throws Exception {
+        for (String email : ACCOUNTS.keySet()) {
+            User user = userRepository.findByEmail(email).orElseThrow();
+            long certified = shelfOf(user).stream().filter(BookCompletion::isCertified).count();
+
+            String body = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            String token = objectMapper.readTree(body).get("accessToken").asText();
+            JsonNode themes = objectMapper.readTree(mockMvc.perform(get("/api/books/completions/themes")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(themes).as(email + " 테마 수").hasSize((int) certified);
+            themes.forEach(t -> assertThat(t.at("/spec/background/colors").size()).isGreaterThanOrEqualTo(2));
+        }
+        // 책 하나당 테마 하나: 데미안을 인증한 사람이 여럿이어도 테마 행은 하나
+        long demianThemes = bookProfileThemeRepository.findAll().stream()
+                .filter(t -> t.getBookTitle().equals("데미안")).count();
+        assertThat(demianThemes).isEqualTo(1);
+        assertThat(bookProfileThemeRepository.findAll()).extracting(t -> t.getBookKey()).doesNotHaveDuplicates();
     }
 
     @Test

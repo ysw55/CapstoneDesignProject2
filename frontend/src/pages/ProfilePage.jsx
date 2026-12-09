@@ -6,6 +6,7 @@ import ScreenHeader from '../components/common/ScreenHeader';
 import { IconButton } from '../components/common/IconButton';
 import Button from '../components/common/Button';
 import ProfileAvatar from '../components/common/ProfileAvatar';
+import BookThemeBanner from '../components/bookTheme/BookThemeBanner';
 import SocialLoginButtons from '../components/auth/SocialLoginButtons';
 import { useAuth } from '../context/AuthContext';
 
@@ -39,17 +40,30 @@ export default function ProfilePage() {
               onClick={() => navigate('/profile/edit')}
               $bg={user.profileBackgroundColor}
               $border={user.profileBorderColor}
+              $withBanner={!!user.bookTheme}
             >
+              {/* 책 완독 테마: 카드 위쪽 배너 + 아바타 테마 링 */}
+              {user.bookTheme && (
+                <TopBanner theme={user.bookTheme} height={104} rounded={false}>
+                  <ThemeChip>{user.bookTheme.themeName}</ThemeChip>
+                </TopBanner>
+              )}
               <ProfileAvatar
                 name={user.username}
                 background={user.profileBackgroundColor}
                 border={user.profileBorderColor}
                 image={user.profileImage}
                 frame={user.profileFrame}
+                bookTheme={user.bookTheme}
                 size={64}
               />
               <Name>{user.username}</Name>
               <Muted>{user.email}</Muted>
+              {user.bookTheme && (
+                <ThemeBook $accent={user.bookTheme.spec?.accentColor}>
+                  『{user.bookTheme.bookTitle}』 완독 테마
+                </ThemeBook>
+              )}
               <SkinHint>
                 <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
               </SkinHint>
@@ -136,6 +150,9 @@ const Card = styled.section`
 
 /* 보상 스킨 색을 은은하게 깔아 주는 카드 */
 const SkinCard = styled(Card)`
+  position: relative;
+  overflow: hidden;
+  ${({ $withBanner }) => $withBanner && 'padding-top: 68px;'}
   border-color: ${({ $border, theme }) => $border ?? theme.colors.border};
   background:
     linear-gradient(180deg, ${({ $bg }) => ($bg ? `${$bg}1F` : 'transparent')} 0%, transparent 70%),
@@ -146,6 +163,52 @@ const SkinCard = styled(Card)`
 
   &:active {
     transform: scale(0.98);
+  }
+`;
+
+const TopBanner = styled(BookThemeBanner)`
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+`;
+
+/* 배너 글자색은 서버가 배경 밝기로 정한 spec.textColor — 반투명 바탕을 깔아 어떤 모티프 위에서도 읽히게 */
+const ThemeChip = styled.span`
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  padding: 3px 10px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  backdrop-filter: blur(2px);
+`;
+
+/* 책 제목: 포인트 색 점 + 보조 글자색 (다크 모드에서도 카드 글자색 기준으로 읽힘) */
+const ThemeBook = styled.p`
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.colors.textSecondary};
+  word-break: keep-all;
+
+  &::before {
+    content: '';
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: ${({ $accent, theme }) => $accent ?? theme.colors.accent};
   }
 `;
 

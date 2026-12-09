@@ -1,6 +1,7 @@
 package com.bookcanvas.domain.user.service;
 
 import com.bookcanvas.domain.book.repository.BookCompletionRepository;
+import com.bookcanvas.domain.booktheme.BookThemeService;
 import com.bookcanvas.domain.user.dto.LoginRequestDto;
 import com.bookcanvas.domain.user.dto.PasswordChangeRequestDto;
 import com.bookcanvas.domain.user.dto.ProfileSkinRequestDto;
@@ -37,6 +38,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final DemoProperties demoProperties;
+    private final BookThemeService bookThemeService;
 
     /**
      * 회원가입 후 바로 로그인된 상태가 되도록 토큰까지 발급합니다.
@@ -110,6 +112,13 @@ public class AuthService {
             throw new BusinessException(ErrorCode.ITEM_NOT_OWNED);
         }
         user.changeProfileFrame(frame);
+
+        // 책 완독 테마: 테두리 장식과 둘 중 하나만, 그 책을 실제로 완독 인증한 사람만
+        Long bookThemeId = request.bookThemeId();
+        if (bookThemeId != null && frame != null) {
+            throw new BusinessException(ErrorCode.BOOK_THEME_WITH_FRAME);
+        }
+        user.changeProfileBookTheme(bookThemeId == null ? null : bookThemeService.getUsableTheme(userId, bookThemeId));
         return toResponse(user);
     }
 

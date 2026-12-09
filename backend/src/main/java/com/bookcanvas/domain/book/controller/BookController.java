@@ -11,6 +11,7 @@ import com.bookcanvas.domain.book.service.BookCompletionService;
 import com.bookcanvas.domain.book.service.BookShelfService;
 import com.bookcanvas.domain.book.service.BookYes24LinkService;
 import com.bookcanvas.domain.book.service.BookshelvesService;
+import com.bookcanvas.domain.booktheme.BookThemeService;
 import com.bookcanvas.global.security.AuthUser;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +48,7 @@ public class BookController {
     private final BookShelfService bookShelfService;
     private final BookshelvesService bookshelvesService;
     private final BookYes24LinkService bookYes24LinkService;
+    private final BookThemeService bookThemeService;
 
     @GetMapping("/completions")
     public ResponseEntity<List<ShelfBookResponseDto>> getMyShelf(@AuthenticationPrincipal AuthUser authUser) {
@@ -147,6 +149,9 @@ public class BookController {
             @Valid @RequestBody BookCompletionRequestDto request
     ) {
         BookCompletionResponseDto response = bookCompletionService.certifyCompletion(authUser.userId(), request);
+        // 인증 트랜잭션이 끝난 뒤 책 완독 테마를 찾거나 만든다 — AI 가 느리거나 실패해도 인증 결과에는 영향이 없다
+        response = response.withUnlockedTheme(
+                bookThemeService.unlockAfterCompletion(response.book().bookId()).orElse(null));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

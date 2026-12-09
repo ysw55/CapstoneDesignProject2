@@ -1,5 +1,7 @@
 package com.bookcanvas.domain.user.dto;
 
+import com.bookcanvas.domain.booktheme.BookThemeDto;
+
 import com.bookcanvas.domain.user.entity.AuthProvider;
 import com.bookcanvas.domain.user.entity.User;
 
@@ -21,7 +23,9 @@ public record UserResponseDto(
         String profileFrame,
         java.util.List<String> ownedItems,
         int rewardPoint,
-        long completedBookCount
+        long completedBookCount,
+        /** 적용 중인 책 완독 테마 (없으면 null) */
+        BookThemeDto bookTheme
 ) {
     public static UserResponseDto of(User user, long completedBookCount) {
         return new UserResponseDto(
@@ -36,7 +40,8 @@ public record UserResponseDto(
                 user.getProfileFrame(),
                 user.getOwnedItemList(),
                 user.getRewardPoint(),
-                completedBookCount
+                completedBookCount,
+                user.getProfileBookTheme() == null ? null : BookThemeDto.from(user.getProfileBookTheme())
         );
     }
 }

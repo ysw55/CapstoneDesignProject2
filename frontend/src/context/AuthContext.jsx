@@ -99,8 +99,8 @@ export function AuthProvider({ children }) {
 
   /** 프로필 꾸미기 저장 — 서버 응답으로 내 정보 갱신 */
   const updateProfileSkin = useCallback(
-    (profileBackgroundColor, profileImage = null, profileFrame = null) =>
-      authApi.updateProfileSkin({ profileBackgroundColor, profileImage, profileFrame }).then((me) => {
+    (profileBackgroundColor, profileImage = null, profileFrame = null, bookThemeId = null) =>
+      authApi.updateProfileSkin({ profileBackgroundColor, profileImage, profileFrame, bookThemeId }).then((me) => {
         setUser(me);
         return me;
       }),

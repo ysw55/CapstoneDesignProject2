@@ -1,5 +1,7 @@
 package com.bookcanvas.domain.book.dto;
 
+import com.bookcanvas.domain.booktheme.BookThemeDto;
+
 import com.bookcanvas.domain.book.entity.Book;
 import com.bookcanvas.domain.book.entity.BookCompletion;
 import com.bookcanvas.domain.user.entity.User;
@@ -29,7 +31,9 @@ public record BookCompletionResponseDto(
         BookInfo book,
         LocalDate completedAt,
         int reviewLength,
-        RewardInfo reward
+        RewardInfo reward,
+        /** 이번 인증으로 해금된 책 완독 테마 (프로필 꾸미기 > 책 완독). 테마 준비에 실패하면 null — 인증은 그대로 성공 */
+        BookThemeDto unlockedTheme
 ) {
 
     public static BookCompletionResponseDto of(BookCompletion completion, User user, int reviewLength) {
@@ -43,8 +47,13 @@ public record BookCompletionResponseDto(
                         user.getProfileBackgroundColor(),
                         user.getProfileBorderColor(),
                         completion.getEarnedPoint(),
-                        user.getRewardPoint())
+                        user.getRewardPoint()),
+                null
         );
+    }
+
+    public BookCompletionResponseDto withUnlockedTheme(BookThemeDto theme) {
+        return new BookCompletionResponseDto(completionId, book, completedAt, reviewLength, reward, theme);
     }
 
     public record BookInfo(Long bookId, String title, String author, String coverImageUrl) {}

@@ -27,5 +27,8 @@ export const withdraw = (password) => apiFetch('/api/auth/withdraw', { method: '
 export const demoLogin = (provider) =>
   apiFetch('/api/auth/demo-login', { method: 'POST', body: { provider }, auth: false });
 
-/** 프로필 꾸미기 — 배경색/테두리색(#RRGGBB)와 프로필 사진(data URL), 각각 null 이면 해제. 갱신된 내 정보를 돌려준다 */
+/**
+ * 프로필 꾸미기 — 배경색(#RRGGBB) · 프로필 사진(data URL) · 테두리 장식 · 책 완독 테마(bookThemeId), 각각 null 이면 해제.
+ * 테두리 장식과 책 완독 테마는 함께 고를 수 없다(400 BOOK_THEME_WITH_FRAME). 갱신된 내 정보를 돌려준다
+ */
 export const updateProfileSkin = (payload) => apiFetch('/api/auth/profile-skin', { method: 'PUT', body: payload });

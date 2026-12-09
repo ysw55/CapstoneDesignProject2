@@ -67,6 +67,11 @@ public enum ErrorCode {
     AI_SUGGESTION_FAILED(HttpStatus.BAD_GATEWAY, "어울리는 문장을 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
     AI_SUGGESTION_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "AI 작성을 너무 자주 눌렀어요. 1분 뒤에 다시 시도해 주세요."),
 
+    // ── 책 완독 테마 ──
+    BOOK_THEME_NOT_FOUND(HttpStatus.NOT_FOUND, "책 완독 테마를 찾을 수 없어요."),
+    BOOK_THEME_LOCKED(HttpStatus.FORBIDDEN, "완독 인증한 책의 테마만 적용할 수 있어요."),
+    BOOK_THEME_WITH_FRAME(HttpStatus.BAD_REQUEST, "테두리 장식과 책 완독 테마는 하나만 고를 수 있어요."),
+
     // ── 랭킹 ──
     INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
     INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");

@@ -16,6 +16,8 @@ import org.springframework.web.client.RestClientException;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +74,26 @@ public class GeminiClient {
      * @return 모델이 만든 글 (앞뒤 공백 제거, 비어 있지 않음)
      */
     public String generate(String systemInstruction, String userText, double temperature, int maxOutputTokens) {
+        return call(requestBody(systemInstruction, userText, null, null, temperature, maxOutputTokens));
+    }
+
+    /**
+     * 이미지(선택)와 함께 보내고 JSON 으로 답을 받는다. 모델이 {@code responseSchema} 모양을 따르도록 강제한다.
+     *
+     * @param image          표지 같은 참고 이미지. null 이면 글만 보낸다
+     * @param responseSchema Gemini responseSchema (OpenAPI 부분집합: type · properties · enum · items · required)
+     * @return 모델이 만든 JSON 문자열 (검증은 부르는 쪽에서)
+     */
+    public String generateJson(String systemInstruction, String userText, InlineImage image,
+                               Map<String, Object> responseSchema, double temperature, int maxOutputTokens) {
+        return call(requestBody(systemInstruction, userText, image, responseSchema, temperature, maxOutputTokens));
+    }
+
+    /** 요청에 함께 보내는 이미지 (base64 로 본문에 넣는다) */
+    public record InlineImage(String mimeType, byte[] data) {
+    }
+
+    private String call(Map<String, Object> requestBody) {
         if (!isAvailable()) {
             throw new BusinessException(ErrorCode.AI_SUGGESTION_UNAVAILABLE);
         }
@@ -82,7 +104,7 @@ public class GeminiClient {
                     .uri("/v1beta/models/{model}:generateContent", model)
                     .header("x-goog-api-key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody(systemInstruction, userText, temperature, maxOutputTokens))
+                    .body(requestBody)
                     .retrieve()
                     .body(JsonNode.class);
         } catch (HttpStatusCodeException e) {
@@ -96,19 +118,32 @@ public class GeminiClient {
         return extractText(body);
     }
 
-    private Map<String, Object> requestBody(String systemInstruction, String userText, double temperature, int maxOutputTokens) {
+    private Map<String, Object> requestBody(String systemInstruction, String userText, InlineImage image,
+                                            Map<String, Object> responseSchema, double temperature, int maxOutputTokens) {
         Map<String, Object> generationConfig = new LinkedHashMap<>();
         generationConfig.put("temperature", temperature);
         generationConfig.put("maxOutputTokens", maxOutputTokens);
-        // 2.5 flash 계열은 '생각' 단계를 끌 수 있다: 짧은 한 줄에는 필요 없고, 켜 두면 느려지고 토큰 한도를 생각에 써 버린다.
+        // 2.5 flash 계열은 '생각' 단계를 끌 수 있다: 짧은 답에는 필요 없고, 켜 두면 느려지고 토큰 한도를 생각에 써 버린다.
         // (pro 계열은 끌 수 없어서 값을 보내면 오류가 나므로 flash 일 때만 보낸다)
         if (model.contains("flash")) {
             generationConfig.put("thinkingConfig", Map.of("thinkingBudget", 0));
         }
+        if (responseSchema != null) {
+            generationConfig.put("responseMimeType", "application/json");
+            generationConfig.put("responseSchema", responseSchema);
+        }
+
+        List<Map<String, Object>> parts = new ArrayList<>();
+        if (image != null) {
+            parts.add(Map.of("inlineData", Map.of(
+                    "mimeType", image.mimeType(),
+                    "data", Base64.getEncoder().encodeToString(image.data()))));
+        }
+        parts.add(Map.of("text", userText));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("systemInstruction", Map.of("parts", List.of(Map.of("text", systemInstruction))));
-        body.put("contents", List.of(Map.of("role", "user", "parts", List.of(Map.of("text", userText)))));
+        body.put("contents", List.of(Map.of("role", "user", "parts", parts)));
         body.put("generationConfig", generationConfig);
         return body;
     }

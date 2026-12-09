@@ -105,10 +105,10 @@ function CompletionForm() {
       // 서버 책장을 다시 불러와 ✓ 배지 반영 (실패해도 인증 자체는 완료된 상태)
       await afterCertified(result.completionId, wasOnShelf).catch(() => {});
 
-      navigate('/bookshelf', {
-        replace: true,
-        state: { toast: `완독 인증 완료! +${result.reward.earnedPoint}P와 새 스킨을 받았어요` },
-      });
+      const toasts = [`완독 인증 완료! +${result.reward.earnedPoint}P와 새 스킨을 받았어요`];
+      // 책 완독 테마가 열렸으면 이어서 알림 (AI 가 실패해도 기본 테마가 열리고, 테마가 없어도 인증은 완료)
+      if (result.unlockedTheme) toasts.push('프로필 꾸미기 > 책 완독에 새 테마가 열렸어요!');
+      navigate('/bookshelf', { replace: true, state: { toast: toasts } });
     } catch (err) {
       setError(err);
       setSaving(false);

@@ -46,4 +46,13 @@ public interface BookCompletionRepository extends JpaRepository<BookCompletion, 
 
     /** 완독 '인증'한 책 수 (책장에 추가만 한 책은 제외) */
     long countByUserIdAndCertifiedAtIsNotNull(Long userId);
+
+    /** 내가 완독 인증한 책들 (최근 인증 순, 책까지 함께) — 책 완독 테마 목록 · 적용 검증용 */
+    @Query("select c from BookCompletion c join fetch c.book where c.user.id = :userId and c.certifiedAt is not null "
+            + "order by c.certifiedAt desc, c.id desc")
+    List<BookCompletion> findCertifiedWithBookByUserId(@Param("userId") Long userId);
+
+    /** 누군가 완독 인증한 책 전체 (책 완독 테마 채우기용) */
+    @Query("select distinct c.book from BookCompletion c where c.certifiedAt is not null")
+    List<com.bookcanvas.domain.book.entity.Book> findCertifiedBooks();
 }
