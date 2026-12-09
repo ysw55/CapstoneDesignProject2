@@ -64,6 +64,12 @@ app:
     upgrade-enabled: ${BOOK_THEME_UPGRADE_ENABLED:true}
     upgrade-delay-ms: ${BOOK_THEME_UPGRADE_DELAY_MS:10000}
     failure-backoff-ms: ${BOOK_THEME_FAILURE_BACKOFF_MS:60000}   # AI 실패 후 쉬는 시간(실패할수록 두 배, 최대 30분)
+    # 표지 분석(배너로 잘라 쓸 그림 위치 · 색 · 제목 글꼴) 모델 — 무료 키로 쓸 수 있다
+    model: ${BOOK_THEME_MODEL:gemini-3.5-flash}
+    # 표지 그림체를 이어 그린 배너 그림 모델 — 무료 등급은 한도가 0 이라 결제를 연결한 키에서만 그려진다(그 전엔 표지를 잘라 씀). 비우면 끔
+    image-model: ${BOOK_THEME_IMAGE_MODEL:gemini-2.5-flash-image}
+    # 완독 인증 직후 AI 작업을 백그라운드로 (인증 응답을 기다리게 하지 않음)
+    generate-in-background: true
 
   # ── 캡스톤 시연용 ──
   demo:

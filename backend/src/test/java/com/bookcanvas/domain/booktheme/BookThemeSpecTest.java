@@ -62,6 +62,27 @@ class BookThemeSpecTest {
     }
 
     @Test
+    @DisplayName("표지를 보고 만든 테마: 잘라 쓸 위치는 0~1 로 맞추고, 표지가 없으면 버린다. 제목 글꼴 · 색")
+    void artCrops() {
+        String json = """
+                {"themeName":"은하수","backgroundColors":["#0B0A12","#E8D8BA"],
+                 "bannerCrop":{"centerX":0.5,"centerY":1.4,"widthFraction":0.2},
+                 "ringCrop":{"centerX":-1,"centerY":0.63,"widthFraction":0.45},
+                 "titleFont":"sans","titleColor":"#ffffff","ornament":"PLANET"}""";
+        BookThemeSpec withCover = BookThemeSpec.fromAiJson(json, 1.4963).spec();
+        assertThat(withCover.art().coverAspect()).isEqualTo(1.496);
+        assertThat(withCover.art().banner()).isEqualTo(new BookThemeSpec.Crop(0.5, 1.0, 0.45));
+        assertThat(withCover.art().ring()).isEqualTo(new BookThemeSpec.Crop(0.0, 0.63, 0.45));
+        assertThat(withCover.title()).isEqualTo(new BookThemeSpec.Title("SANS", "#FFFFFF"));
+        assertThat(withCover.border().ornament()).isEqualTo("PLANET");
+        assertThat(BookThemeSpec.fromJson(withCover.toJson())).isEqualTo(withCover);
+
+        assertThat(BookThemeSpec.fromAiJson(json, null).spec().art()).isNull();
+        assertThat(BookThemeGenerator.largeCoverUrl("https://image.yes24.com/goods/2312211/L"))
+                .isEqualTo("https://image.yes24.com/goods/2312211/XL");
+    }
+
+    @Test
     @DisplayName("저장(JSON) 후 다시 읽어도 같은 스펙")
     void roundTrip() {
         BookThemeSpec spec = BookThemeSpec.fromAiJson(

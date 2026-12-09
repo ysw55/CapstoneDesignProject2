@@ -107,6 +107,19 @@ export function AuthProvider({ children }) {
     []
   );
 
+  /** 내 정보 다시 불러오기 (예: 적용한 책 완독 테마가 AI 테마로 바뀌었을 때). 실패는 조용히 무시 */
+  const refreshUser = useCallback(
+    () =>
+      authApi
+        .fetchMe()
+        .then((me) => {
+          setUser(me);
+          return me;
+        })
+        .catch(() => null),
+    []
+  );
+
   /** 상점 상품 구매 — 서버 응답으로 포인트·보유 목록 갱신 */
   const purchaseItem = useCallback(
     (code) =>
@@ -139,12 +152,13 @@ export function AuthProvider({ children }) {
       withdraw,
       applyCompletionReward,
       updateProfileSkin,
+      refreshUser,
       purchaseItem,
       loginSheet,
       openLogin,
       closeLogin,
     }),
-    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, purchaseItem, loginSheet, openLogin, closeLogin]
+    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, purchaseItem, loginSheet, openLogin, closeLogin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

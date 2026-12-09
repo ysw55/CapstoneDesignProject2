@@ -1,23 +1,30 @@
-import React, { useId, useMemo } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import styled from 'styled-components';
-import { ORNAMENT_PATHS, gradientVector, seededRandom } from './themeShapes';
+import { ORNAMENT_PATHS, TITLE_FONTS, coverPlacement, gradientVector, seededRandom, themeArt } from './themeShapes';
 
 const W = 360;
 const H = 120;
 
 /**
- * 책 완독 테마 배너 — 그라데이션 배경 위에 모티프(별 · 파도 · 꽃잎 …)를 그린다.
- * theme: 서버의 BookThemeDto ({ themeId, themeName, spec, ... })
- * children 은 배너 위에 올라가는 글자 (spec.textColor 로 칠해진다)
+ * 책 완독 테마 배너.
+ * 그림 순서: ① AI 가 표지 그림체로 이어 그린 배너 그림 ② 실제 표지에서 AI 가 고른 부분을 잘라 씀
+ * ③ (표지가 없거나 아직 기본 테마) 그라데이션 + 모티프(별 · 파도 · 꽃잎 …).
+ * theme: 서버의 BookThemeDto ({ themeId, themeName, coverImageUrl, bannerImageUrl, spec, ... })
+ * showTitle 이면 표지 제목 글씨를 닮은 책 제목을 오른쪽 아래에 얹는다. children 은 그 위에 더 올릴 것.
  */
-export default function BookThemeBanner({ theme, height = 96, rounded = true, children, className }) {
+export default function BookThemeBanner({ theme, height = 96, rounded = true, showTitle = false, children, className }) {
   const gradientId = useId().replace(/:/g, '');
   const spec = theme?.spec;
   const motif = useMemo(() => (spec ? renderMotif(spec.motif, theme.themeId) : null), [spec, theme?.themeId]);
+  const art = themeArt(theme);
+  const [failedUrl, setFailedUrl] = useState(null); // 그림을 못 불러오면 그라데이션으로
   if (!spec) return null;
 
   const colors = spec.background.colors;
   const v = gradientVector(spec.background.angle);
+  const showArt = art && failedUrl !== art.url;
+  const cover = showArt && art.kind === 'cover' ? coverPlacement(art.art.banner, art.art.coverAspect, W, H) : null;
+  const titleColor = spec.title?.color ?? spec.textColor;
 
   return (
     <Wrap className={className} $height={height} $rounded={rounded} $text={spec.textColor}>
@@ -30,10 +37,33 @@ export default function BookThemeBanner({ theme, height = 96, rounded = true, ch
           </linearGradient>
         </defs>
         <rect width={W} height={H} fill={`url(#${gradientId})`} />
-        <g fill={spec.motif.color} stroke={spec.motif.color} opacity={spec.motif.opacity}>
-          {motif}
-        </g>
+        {!showArt && (
+          <g fill={spec.motif.color} stroke={spec.motif.color} opacity={spec.motif.opacity}>
+            {motif}
+          </g>
+        )}
+        {cover && (
+          <image
+            href={art.url}
+            x={cover.x}
+            y={cover.y}
+            width={cover.w}
+            height={cover.h}
+            preserveAspectRatio="none"
+            onError={() => setFailedUrl(art.url)}
+          />
+        )}
       </svg>
+      {showArt && art.kind === 'image' && <ArtImage src={art.url} alt="" onError={() => setFailedUrl(art.url)} />}
+      {showTitle && (
+        <>
+          <Scrim $light={isLight(titleColor)} />
+          <Title $font={TITLE_FONTS[spec.title?.font] ?? TITLE_FONTS.SERIF} $color={titleColor} $height={height}>
+            <strong>{theme.bookTitle}</strong>
+            {theme.author && <span>{theme.author}</span>}
+          </Title>
+        </>
+      )}
       {children && <Overlay>{children}</Overlay>}
     </Wrap>
   );
@@ -160,6 +190,62 @@ const Wrap = styled.div`
     height: 100%;
   }
 `;
+
+const ArtImage = styled.img`
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+`;
+
+/* 제목 뒤 오른쪽 아래만 살짝 어둡게(밝은 글씨) / 밝게(진한 글씨) — 그림 위에서도 읽히게 */
+const Scrim = styled.div`
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    120% 90% at 100% 100%,
+    ${({ $light }) => ($light ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.6)')} 0%,
+    transparent 60%
+  );
+`;
+
+const Title = styled.div`
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  left: 40%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+  color: ${({ $color }) => $color};
+  font-family: ${({ $font }) => $font};
+  text-shadow: ${({ $color }) => (isLight($color) ? '0 1px 6px rgba(0,0,0,0.55)' : '0 1px 6px rgba(255,255,255,0.6)')};
+
+  strong {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: ${({ $height }) => Math.max(16, Math.round($height * 0.21))}px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  span {
+    font-size: 11px;
+    opacity: 0.9;
+  }
+`;
+
+function isLight(hex = '#FFFFFF') {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6;
+}
 
 const Overlay = styled.div`
   position: relative;

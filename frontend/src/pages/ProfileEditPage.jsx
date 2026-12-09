@@ -38,6 +38,18 @@ export default function ProfileEditPage() {
   };
   useEffect(loadThemes, []);
 
+  // AI 가 표지를 읽어 테마를 만드는 중이면 잠시 뒤 다시 불러온다 (5초 간격, 최대 3분)
+  const generating = themes?.some((t) => t.generating);
+  const polls = useRef(0);
+  useEffect(() => {
+    if (!generating || polls.current >= 36) return undefined;
+    const timer = setTimeout(() => {
+      polls.current += 1;
+      fetchMyBookThemes().then(setThemes).catch(() => {});
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [generating, themes]);
+
   const selectedTheme = themes?.find((t) => t.themeId === bookThemeId) ?? (bookThemeId === user?.bookTheme?.themeId ? user.bookTheme : null);
 
   // 테두리 장식과 책 완독 테마는 하나만: 하나를 고르면 다른 쪽은 해제
@@ -102,7 +114,7 @@ export default function ProfileEditPage() {
 
       <Content>
         <Preview $withBanner={!!selectedTheme}>
-          {selectedTheme && <PreviewBanner theme={selectedTheme} height={88} rounded={false} />}
+          {selectedTheme && <PreviewBanner theme={selectedTheme} height={110} rounded={false} showTitle />}
           <ProfileAvatar
             name={user.username}
             background={bg ?? undefined}
@@ -131,6 +143,9 @@ export default function ProfileEditPage() {
         <Section>
           <h3>프로필 배경색</h3>
           {renderSwatches(BACKGROUNDS, bg, setBg, '프로필 배경색')}
+          {selectedTheme && !image && (
+            <Empty>책 완독 테마를 쓰는 동안은 프로필 배경도 책 표지로 채워져요.</Empty>
+          )}
         </Section>
 
         <Section>
@@ -191,12 +206,13 @@ export default function ProfileEditPage() {
                     $selected={bookThemeId === t.themeId}
                     onClick={() => chooseTheme(t.themeId)}
                   >
-                    <BookThemeBanner theme={t} height={56} rounded={false}>
+                    <BookThemeBanner theme={t} height={64} rounded={false}>
                       {bookThemeId === t.themeId && (
                         <CheckBadge>
                           <Check size={14} strokeWidth={3} />
                         </CheckBadge>
                       )}
+                      {t.generating && <MakingBadge>AI가 표지를 읽는 중…</MakingBadge>}
                     </BookThemeBanner>
                     <ThemeLabel>
                       <strong>{t.themeName}</strong>
@@ -205,7 +221,12 @@ export default function ProfileEditPage() {
                   </ThemeOption>
                 ))}
               </ThemeGrid>
-              <Empty>테두리 장식과 책 완독 테마는 하나만 고를 수 있어요.</Empty>
+              <Empty>
+                {generating
+                  ? 'AI가 완독한 책 표지로 테마를 만들고 있어요. 잠시 뒤 자동으로 바뀌어요. '
+                  : ''}
+                테두리 장식과 책 완독 테마는 하나만 고를 수 있어요.
+              </Empty>
             </>
           )}
         </Section>
@@ -267,10 +288,10 @@ const Preview = styled.div`
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: ${({ $withBanner }) => ($withBanner ? 'flex-start' : 'center')}; /* 배너 오른쪽 아래 제목과 겹치지 않게 */
   gap: ${({ theme }) => theme.space(3)};
   padding: ${({ theme }) => theme.space(6)};
-  padding-top: ${({ $withBanner, theme }) => ($withBanner ? '48px' : theme.space(6))};
+  padding-top: ${({ $withBanner, theme }) => ($withBanner ? '62px' : theme.space(6))};
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: ${({ theme }) => theme.radius.lg};
   background: ${({ theme }) => theme.colors.surface};
@@ -337,7 +358,7 @@ const ThemeCaption = styled.p`
   margin-top: -${({ theme }) => theme.space(2)};
   font-size: 12px;
   color: ${({ theme }) => theme.colors.textSecondary};
-  text-align: center;
+  text-align: inherit;
   word-break: keep-all;
 `;
 
@@ -361,7 +382,7 @@ const ThemeOption = styled.button`
 const NoneThumb = styled.span`
   display: grid;
   place-items: center;
-  height: 56px;
+  height: 64px;
   font-size: 13px;
   font-weight: 600;
   color: ${({ theme }) => theme.colors.textSecondary};
@@ -405,6 +426,18 @@ const CheckBadge = styled.span`
   color: ${({ theme }) => theme.colors.onAccent};
   background: ${({ theme }) => theme.colors.accent};
   box-shadow: 0 0 0 2px ${({ theme }) => theme.colors.surface};
+`;
+
+const MakingBadge = styled.span`
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.55);
 `;
 
 const RetryLink = styled.button`

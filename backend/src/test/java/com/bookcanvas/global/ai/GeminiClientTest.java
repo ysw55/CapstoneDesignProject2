@@ -110,4 +110,49 @@ class GeminiClientTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(ErrorCode.AI_SUGGESTION_FAILED);
     }
+
+    @Test
+    @DisplayName("그림 생성: 참고 이미지 · IMAGE 응답 설정을 보내고 inlineData 그림을 돌려준다, 429 는 한도 초과 예외")
+    void generateImage() {
+        GeminiClient client = client("test-key", "gemini-2.5-flash");
+        String imageUrl = URL.replace("gemini-2.5-flash", "gemini-2.5-flash-image");
+        server.expect(requestTo(imageUrl))
+                .andExpect(jsonPath("$.contents[0].parts[0].inlineData.mimeType").value("image/jpeg"))
+                .andExpect(jsonPath("$.contents[0].parts[1].text").value("그려 줘"))
+                .andExpect(jsonPath("$.generationConfig.responseModalities[0]").value("IMAGE"))
+                .andExpect(jsonPath("$.generationConfig.imageConfig.aspectRatio").value("21:9"))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig").doesNotExist())
+                .andRespond(withSuccess("""
+                        { "candidates": [ { "content": { "parts": [
+                            { "text": "여기 있어요" },
+                            { "inlineData": { "mimeType": "image/png", "data": "AQID" } }
+                        ] } } ] }
+                        """, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(imageUrl))
+                .andRespond(withStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)
+                        .contentType(MediaType.APPLICATION_JSON).body("{\"error\":{\"code\":429}}"));
+
+        GeminiClient.InlineImage ref = new GeminiClient.InlineImage("image/jpeg", new byte[]{9});
+        GeminiClient.InlineImage art = client.generateImage("gemini-2.5-flash-image", "그려 줘", ref, "21:9");
+        assertThat(art.mimeType()).isEqualTo("image/png");
+        assertThat(art.data()).containsExactly(1, 2, 3);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> client.generateImage("gemini-2.5-flash-image", "그려 줘", null, "21:9"))
+                .isInstanceOf(GeminiQuotaExceededException.class);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("모델을 골라 부를 수 있고, 생각을 켜면 생각 끄기 설정을 보내지 않는다")
+    void generateJsonWithModel() {
+        GeminiClient client = client("test-key", "gemini-2.5-flash");
+        server.expect(requestTo(URL.replace("gemini-2.5-flash", "gemini-3.5-flash")))
+                .andExpect(jsonPath("$.generationConfig.thinkingConfig").doesNotExist())
+                .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
+                .andRespond(withSuccess("""
+                        { "candidates": [ { "content": { "parts": [ { "text": "{\\"a\\":1}" } ] } } ] }
+                        """, MediaType.APPLICATION_JSON));
+        assertThat(client.generateJson("gemini-3.5-flash", true, "지시", "입력", null,
+                java.util.Map.of("type", "OBJECT"), 0.5, 100)).isEqualTo("{\"a\":1}");
+        server.verify();
+    }
 }

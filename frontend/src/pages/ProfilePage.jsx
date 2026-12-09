@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { BadgeCheck, ChevronRight, Coins, LogIn, Palette, Settings } from 'lucide-react';
@@ -12,7 +12,12 @@ import { useAuth } from '../context/AuthContext';
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, status, isLoggedIn, openLogin } = useAuth();
+  const { user, status, isLoggedIn, openLogin, refreshUser } = useAuth();
+
+  // 적용한 책 완독 테마가 백그라운드에서 AI 테마로 바뀌었을 수 있으니 화면에 올 때 내 정보를 새로
+  useEffect(() => {
+    if (isLoggedIn) refreshUser();
+  }, [isLoggedIn, refreshUser]);
 
   return (
     <>
@@ -32,42 +37,56 @@ export default function ProfilePage() {
           </Card>
         ) : isLoggedIn ? (
           <>
-            {/* 완독 보상 스킨이 적용된 프로필 카드 */}
-            <SkinCard
-              as="button"
-              type="button"
-              aria-label="프로필 꾸미기"
-              onClick={() => navigate('/profile/edit')}
-              $bg={user.profileBackgroundColor}
-              $border={user.profileBorderColor}
-              $withBanner={!!user.bookTheme}
-            >
-              {/* 책 완독 테마: 카드 위쪽 배너 + 아바타 테마 링 */}
-              {user.bookTheme && (
-                <TopBanner theme={user.bookTheme} height={104} rounded={false}>
-                  <ThemeChip>{user.bookTheme.themeName}</ThemeChip>
-                </TopBanner>
-              )}
-              <ProfileAvatar
-                name={user.username}
-                background={user.profileBackgroundColor}
-                border={user.profileBorderColor}
-                image={user.profileImage}
-                frame={user.profileFrame}
-                bookTheme={user.bookTheme}
-                size={64}
-              />
-              <Name>{user.username}</Name>
-              <Muted>{user.email}</Muted>
-              {user.bookTheme && (
-                <ThemeBook $accent={user.bookTheme.spec?.accentColor}>
-                  『{user.bookTheme.bookTitle}』 완독 테마
-                </ThemeBook>
-              )}
-              <SkinHint>
-                <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
-              </SkinHint>
-            </SkinCard>
+            {user.bookTheme ? (
+              /* 책 완독 테마: 표지 그림 배너 + 책 제목, 배너에 걸친 아바타 */
+              <ThemedCard type="button" aria-label="프로필 꾸미기" onClick={() => navigate('/profile/edit')}>
+                <BookThemeBanner theme={user.bookTheme} height={132} rounded={false} showTitle />
+                <ThemedBody>
+                  <AvatarSlot>
+                    <ProfileAvatar
+                      name={user.username}
+                      background={user.profileBackgroundColor}
+                      border={user.profileBorderColor}
+                      image={user.profileImage}
+                      bookTheme={user.bookTheme}
+                      size={84}
+                    />
+                  </AvatarSlot>
+                  <ThemedName>{user.username}</ThemedName>
+                  <Muted>{user.email}</Muted>
+                  <ThemeBook $accent={user.bookTheme.spec?.accentColor}>
+                    『{user.bookTheme.bookTitle}』 완독 테마 · {user.bookTheme.themeName}
+                  </ThemeBook>
+                  <SkinHint>
+                    <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
+                  </SkinHint>
+                </ThemedBody>
+              </ThemedCard>
+            ) : (
+              /* 완독 보상 스킨이 적용된 프로필 카드 */
+              <SkinCard
+                as="button"
+                type="button"
+                aria-label="프로필 꾸미기"
+                onClick={() => navigate('/profile/edit')}
+                $bg={user.profileBackgroundColor}
+                $border={user.profileBorderColor}
+              >
+                <ProfileAvatar
+                  name={user.username}
+                  background={user.profileBackgroundColor}
+                  border={user.profileBorderColor}
+                  image={user.profileImage}
+                  frame={user.profileFrame}
+                  size={64}
+                />
+                <Name>{user.username}</Name>
+                <Muted>{user.email}</Muted>
+                <SkinHint>
+                  <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
+                </SkinHint>
+              </SkinCard>
+            )}
 
             <Stats>
               <Stat>
@@ -150,9 +169,6 @@ const Card = styled.section`
 
 /* 보상 스킨 색을 은은하게 깔아 주는 카드 */
 const SkinCard = styled(Card)`
-  position: relative;
-  overflow: hidden;
-  ${({ $withBanner }) => $withBanner && 'padding-top: 68px;'}
   border-color: ${({ $border, theme }) => $border ?? theme.colors.border};
   background:
     linear-gradient(180deg, ${({ $bg }) => ($bg ? `${$bg}1F` : 'transparent')} 0%, transparent 70%),
@@ -166,33 +182,49 @@ const SkinCard = styled(Card)`
   }
 `;
 
-const TopBanner = styled(BookThemeBanner)`
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+/* 책 완독 테마 카드 — 배너가 카드 위쪽을 꽉 채우고, 아바타가 배너 아래 끝에 걸친다 */
+const ThemedCard = styled.button`
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: ${({ theme }) => theme.colors.surface};
+  cursor: pointer;
+  transition: transform ${({ theme }) => theme.motion.fast};
+
+  &:active {
+    transform: scale(0.98);
+  }
 `;
 
-/* 배너 글자색은 서버가 배경 밝기로 정한 spec.textColor — 반투명 바탕을 깔아 어떤 모티프 위에서도 읽히게 */
-const ThemeChip = styled.span`
-  position: absolute;
-  top: 10px;
-  left: 12px;
-  max-width: calc(100% - 24px);
-  overflow: hidden;
-  padding: 3px 10px;
-  border-radius: ${({ theme }) => theme.radius.pill};
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: inherit;
-  background: color-mix(in srgb, currentColor 16%, transparent);
-  backdrop-filter: blur(2px);
+const ThemedBody = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 0 ${({ theme }) => theme.space(5)} ${({ theme }) => theme.space(5)};
+`;
+
+const AvatarSlot = styled.div`
+  position: relative;
+  z-index: 1;
+  margin-top: -46px; /* 배너에 반쯤 걸치게 */
+  margin-bottom: ${({ theme }) => theme.space(1)};
+  margin-left: 4px;
+`;
+
+const ThemedName = styled.h2`
+  font-size: ${({ theme }) => theme.fontSize.xl};
+  font-weight: 800;
+  letter-spacing: -0.03em;
 `;
 
 /* 책 제목: 포인트 색 점 + 보조 글자색 (다크 모드에서도 카드 글자색 기준으로 읽힘) */
 const ThemeBook = styled.p`
+  margin-top: 2px;
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -14,4 +14,7 @@ public interface BookProfileThemeRepository extends JpaRepository<BookProfileThe
 
     /** 아직 기본 테마인 것 중 AI 재시도 횟수가 가장 적은 하나 (백그라운드 재시도용) */
     Optional<BookProfileTheme> findFirstByAiGeneratedFalseAndAiAttemptsLessThanOrderByAiAttemptsAscIdAsc(int maxAttempts);
+
+    /** AI 테마는 됐지만 배너 그림이 아직 없는 것 하나 (그림 모델을 쓸 수 있을 때) */
+    Optional<BookProfileTheme> findFirstByAiGeneratedTrueAndBannerImageAtIsNullAndImageAttemptsLessThanOrderByIdAsc(int maxAttempts);
 }

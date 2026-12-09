@@ -84,6 +84,15 @@ public class BookProfileTheme {
     @Column(name = "last_attempt_at")
     private LocalDateTime lastAttemptAt;
 
+    /** AI 배너 그림(표지 그림체를 이어 그린 그림)을 만든 때 — null 이면 그림 없음. 주소의 버전(캐시 무효화)으로도 쓴다 */
+    @Column(name = "banner_image_at")
+    private LocalDateTime bannerImageAt;
+
+    /** 배너 그림 생성 시도 횟수 (한도 초과는 세지 않음) */
+    @ColumnDefault("0")
+    @Column(name = "image_attempts", nullable = false)
+    private int imageAttempts;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -113,6 +122,20 @@ public class BookProfileTheme {
         this.aiGenerated = true;
         this.aiAttempts++;
         this.lastAttemptAt = now;
+    }
+
+    void bannerImageSaved(LocalDateTime now) {
+        this.bannerImageAt = now;
+        this.imageAttempts++;
+    }
+
+    void recordFailedImageAttempt() {
+        this.imageAttempts++;
+    }
+
+    /** 표지가 나중에 연결됐으면(예스24 연결) 새 표지로 */
+    void updateCover(String coverImageUrl) {
+        if (coverImageUrl != null && !coverImageUrl.isBlank()) this.coverImageUrl = coverImageUrl;
     }
 
     void recordFailedAttempt(LocalDateTime now) {

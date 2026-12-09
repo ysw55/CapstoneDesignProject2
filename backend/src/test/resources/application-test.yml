@@ -23,6 +23,8 @@ app:
   book-theme:
     upgrade-enabled: false
     failure-backoff-ms: 0   # 재시도 테스트가 쉬지 않고 돌도록
+    image-model: ""
+    generate-in-background: false   # 테스트는 그 자리에서 바로 만들어 결과를 확인
   demo:
     seed-enabled: false   # 테스트는 깨끗한 DB 에서 시작
     login-enabled: true

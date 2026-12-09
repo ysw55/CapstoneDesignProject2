@@ -20,8 +20,33 @@ import java.util.regex.Pattern;
  * @param border     아바타 테두리 (색 1~3개, 스타일, 위쪽 장식)
  * @param accentColor 포인트 색
  * @param textColor   배너 위 글자 색 — AI 값을 믿지 않고 배경 밝기로 서버가 정한다 (가독성 보장)
+ * @param art         실제 표지 그림에서 배너 · 테두리로 쓸 부분 (표지 이미지가 없거나 기본 테마면 null → 그라데이션 배너)
+ * @param title       배너 위 책 제목 글꼴 · 색 (표지의 제목 글씨를 닮게)
  */
-public record BookThemeSpec(Background background, Motif motif, Border border, String accentColor, String textColor) {
+public record BookThemeSpec(Background background, Motif motif, Border border, String accentColor, String textColor,
+                            Art art, Title title) {
+
+    /** 기존 저장값 · 기본 테마용 (표지 그림 없이) */
+    public BookThemeSpec(Background background, Motif motif, Border border, String accentColor, String textColor) {
+        this(background, motif, border, accentColor, textColor, null, null);
+    }
+
+    /**
+     * 표지 이미지에서 잘라 쓸 부분. 값은 모두 표지 크기에 대한 비율(0~1).
+     *
+     * @param coverAspect 표지 세로/가로 비 (서버가 이미지에서 잰 값 — 프론트가 자를 위치를 계산할 때 쓴다)
+     * @param banner      가로로 긴 배너 띠 (가운데 x · y, 표지 너비 중 차지하는 비율)
+     * @param ring        아바타 테두리에 깔 정사각형 부분
+     */
+    public record Art(double coverAspect, Crop banner, Crop ring) {
+    }
+
+    public record Crop(double x, double y, double width) {
+    }
+
+    /** font: SERIF(명조) · SANS(고딕), color: 표지의 제목 색 */
+    public record Title(String font, String color) {
+    }
 
     public record Background(List<String> colors, int angle) {
     }
@@ -36,7 +61,9 @@ public record BookThemeSpec(Background background, Motif motif, Border border, S
     public static final List<String> MOTIFS =
             List.of("STARS", "MOON", "CLOUDS", "WAVES", "MOUNTAINS", "LEAVES", "PETALS", "BUBBLES", "SNOW", "SUN");
     /** 아바타 테두리 위쪽 장식 — 프론트 ProfileAvatar 와 이름을 맞춘다 */
-    public static final List<String> ORNAMENTS = List.of("NONE", "STAR", "MOON", "LEAF", "HEART", "SPARKLE", "DROP");
+    public static final List<String> ORNAMENTS =
+            List.of("NONE", "STAR", "MOON", "LEAF", "HEART", "SPARKLE", "DROP", "PLANET", "CLOUD", "FLOWER");
+    public static final List<String> TITLE_FONTS = List.of("SERIF", "SANS");
     public static final List<String> BORDER_STYLES = List.of("SOLID", "GRADIENT", "DOUBLE");
 
     static final String DARK_TEXT = "#1A1A1A";
@@ -61,6 +88,13 @@ public record BookThemeSpec(Background background, Motif motif, Border border, S
      * 고칠 수 있는 값(범위 밖 숫자, 목록에 없는 이름)은 기본값으로 맞추고, 핵심 값(이름, 배경색 2개)이 없으면 예외.
      */
     public static Parsed fromAiJson(String json) {
+        return fromAiJson(json, null);
+    }
+
+    /**
+     * @param coverAspect AI 에 보낸 표지의 세로/가로 비. null 이면 표지 없이 만든 테마라 art 를 버린다
+     */
+    public static Parsed fromAiJson(String json, Double coverAspect) {
         JsonNode n;
         try {
             n = JSON.readTree(json);
@@ -88,13 +122,38 @@ public record BookThemeSpec(Background background, Motif motif, Border border, S
         String ornament = oneOf(n.path("ornament").asText(""), ORNAMENTS, "NONE");
         String ornamentColor = hexOr(n.path("ornamentColor").asText(""), accent);
 
+        String textColor = textColorFor(bg);
+        Art art = null;
+        if (coverAspect != null && coverAspect > 0.5 && coverAspect < 3) {
+            art = new Art(round(coverAspect),
+                    crop(n.path("bannerCrop"), 0.45, new Crop(0.5, 0.55, 1.0)),
+                    crop(n.path("ringCrop"), 0.2, new Crop(0.5, 0.5, 0.45)));
+        }
+        Title title = new Title(oneOf(n.path("titleFont").asText(""), TITLE_FONTS, "SERIF"),
+                hexOr(n.path("titleColor").asText(""), textColor));
+
         BookThemeSpec spec = new BookThemeSpec(
                 new Background(bg, angle),
                 new Motif(motifType, motifColor, opacity),
                 new Border(borderColors, style, ornament, ornamentColor),
                 accent,
-                textColorFor(bg));
+                textColor,
+                art,
+                title);
         return new Parsed(themeName, mood, spec);
+    }
+
+    /** {centerX, centerY, widthFraction} → 범위를 맞춘 Crop. 값이 없으면 기본값 */
+    private static Crop crop(JsonNode c, double minWidth, Crop fallback) {
+        if (!c.isObject()) return fallback;
+        return new Crop(
+                round(clamp(c.path("centerX").asDouble(fallback.x()), 0, 1)),
+                round(clamp(c.path("centerY").asDouble(fallback.y()), 0, 1)),
+                round(clamp(c.path("widthFraction").asDouble(fallback.width()), minWidth, 1)));
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 1000) / 1000.0;
     }
 
     public String toJson() {
