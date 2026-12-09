@@ -62,8 +62,6 @@ public enum ErrorCode {
     CANNOT_REPORT_OWN_QUOTE(HttpStatus.BAD_REQUEST, "내가 쓴 글은 신고할 수 없어요."),
     CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
 
-    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
-
     // ── AI 한 줄 작성 (Gemini) ──
     AI_SUGGESTION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 작성을 지금은 쓸 수 없어요. 직접 적어 주세요."),
     AI_SUGGESTION_FAILED(HttpStatus.BAD_GATEWAY, "어울리는 문장을 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
