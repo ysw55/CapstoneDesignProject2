@@ -52,6 +52,12 @@ app:
     # https://developers.yes24.com 에서 로그인 후 API Key 신청(즉시 발급). 비어 있으면 검색이 꺼지고 직접 입력만 가능
     yes24-api-key: ${YES24_API_KEY:}
 
+  # ── AI 한 줄 작성 (Google Gemini API) ──
+  gemini:
+    # https://aistudio.google.com/apikey 에서 발급. 비어 있으면 'AI 작성' 만 꺼지고(503) 나머지 기능은 그대로 동작
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+
   # ── 캡스톤 시연용 ──
   demo:
     # DB 가 비어 있으면 샘플 사용자·피드·책장 데이터를 넣어 줍니다 (이미 있으면 건너뜀)

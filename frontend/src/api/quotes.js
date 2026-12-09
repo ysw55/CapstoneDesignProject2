@@ -11,6 +11,14 @@ export const fetchFeed = ({ page = 0, size = 30 } = {}) => apiFetch(`/api/quotes
 /** @param {{ bookTitle, author, content, tagName }} payload */
 export const createQuote = (payload) => apiFetch('/api/quotes', { method: 'POST', body: payload });
 
+/**
+ * 글쓰기 'AI 작성' (JWT 필수) — 고른 책과 상황 태그에 어울리는 한 줄을 Gemini 가 만들어 줘요. 저장은 하지 않아요.
+ * 실패: 429 AI_SUGGESTION_TOO_MANY(1분 10회 초과), 502 AI_SUGGESTION_FAILED, 503 AI_SUGGESTION_UNAVAILABLE
+ * @param {{ bookTitle: string, author?: string, tagLabel: string }} payload
+ * @returns {Promise<{ suggestion: string }>}
+ */
+export const suggestQuote = (payload) => apiFetch('/api/quotes/ai-suggestion', { method: 'POST', body: payload });
+
 export const updateQuote = (quoteId, payload) => apiFetch(`/api/quotes/${quoteId}`, { method: 'PUT', body: payload });
 
 export const deleteQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}`, { method: 'DELETE' });

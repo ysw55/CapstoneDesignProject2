@@ -62,6 +62,13 @@ public enum ErrorCode {
     CANNOT_REPORT_OWN_QUOTE(HttpStatus.BAD_REQUEST, "내가 쓴 글은 신고할 수 없어요."),
     CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
 
+    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
+
+    // ── AI 한 줄 작성 (Gemini) ──
+    AI_SUGGESTION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 작성을 지금은 쓸 수 없어요. 직접 적어 주세요."),
+    AI_SUGGESTION_FAILED(HttpStatus.BAD_GATEWAY, "어울리는 문장을 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
+    AI_SUGGESTION_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "AI 작성을 너무 자주 눌렀어요. 1분 뒤에 다시 시도해 주세요."),
+
     // ── 랭킹 ──
     INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
     INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");

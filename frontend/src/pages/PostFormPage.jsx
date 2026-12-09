@@ -1,11 +1,15 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import styled from 'styled-components';
-import { Globe } from 'lucide-react';
+import styled, { keyframes } from 'styled-components';
+import { Globe, Loader2, Sparkles } from 'lucide-react';
 import FormScreen, { Counter, Field, Label, LabelRow, Textarea } from '../components/form/FormScreen';
 import LoadingScreen from '../components/common/LoadingScreen';
+import { ConfirmDialog } from '../components/common/Modal';
+import Toast from '../components/common/Toast';
 import BookPicker, { initialBookPick, resolveBookPick } from '../components/form/BookPicker';
+import { suggestQuote } from '../api/quotes';
 import { isMyPost, useAppData } from '../context/AppDataContext';
+import useFlashToast from '../hooks/useFlashToast';
 import { TAG_OPTIONS } from '../mockData';
 
 const QUOTE_MAX = 300;
@@ -52,6 +56,40 @@ function PostForm({ editing }) {
   const { title: bookTitle, author } = resolveBookPick(books, form);
   const canSubmit = bookTitle && author && form.quote.trim() && form.tagLabel;
 
+  /* ── AI 작성: 책과 상황 태그를 고르면 어울리는 한 줄을 받아 입력창에 채워요 ── */
+  const quoteRef = useRef(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [toast, showToast] = useFlashToast();
+  const canSuggest = Boolean(bookTitle && form.tagLabel) && !suggesting && !saving;
+
+  const requestSuggestion = async () => {
+    setConfirmOverwrite(false);
+    setSuggesting(true);
+    try {
+      const { suggestion } = await suggestQuote({ bookTitle, author: author || undefined, tagLabel: form.tagLabel });
+      set({ quote: suggestion.slice(0, QUOTE_MAX) });
+      // 바로 고쳐 쓸 수 있도록 입력창 끝에 커서를 둬요
+      requestAnimationFrame(() => {
+        const el = quoteRef.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    } catch (err) {
+      showToast(err.message);
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
+  // 이미 적어 둔 문장이 있으면 덮어쓰기 전에 한 번 물어봐요
+  const handleSuggest = () => {
+    if (!canSuggest) return;
+    if (form.quote.trim()) setConfirmOverwrite(true);
+    else requestSuggestion();
+  };
+
   const handleSubmit = async () => {
     setSaving(true);
     setError(null);
@@ -78,28 +116,11 @@ function PostForm({ editing }) {
       onSubmit={handleSubmit}
       canSubmit={canSubmit}
       saving={saving}
-      hint="책, 문장, 상황 태그를 모두 입력해 주세요"
+      hint="책, 상황 태그, 한 줄을 모두 입력해 주세요"
       fallbackPath="/"
       errorMessage={error}
     >
       <BookPicker books={books} value={form} onChange={set} />
-
-      <Field>
-        <LabelRow>
-          <Label htmlFor="quote">인상 깊은 문장</Label>
-          <Counter $full={form.quote.length >= QUOTE_MAX}>
-            {form.quote.length}/{QUOTE_MAX}
-          </Counter>
-        </LabelRow>
-        <Textarea
-          id="quote"
-          value={form.quote}
-          onChange={(e) => set({ quote: e.target.value })}
-          placeholder="마음에 남은 한 문장을 그대로 옮겨 적어 보세요"
-          maxLength={QUOTE_MAX}
-          rows={5}
-        />
-      </Field>
 
       <Field as="fieldset">
         <Label as="legend">어떤 순간에 읽으면 좋을까요?</Label>
@@ -123,10 +144,65 @@ function PostForm({ editing }) {
         </TagGrid>
       </Field>
 
+      <Field>
+        <LabelRow>
+          <Label htmlFor="quote">인상 깊은 한 줄</Label>
+          <AiButton
+            type="button"
+            onClick={handleSuggest}
+            disabled={!canSuggest}
+            $loading={suggesting}
+            aria-busy={suggesting}
+            aria-describedby={bookTitle && form.tagLabel ? undefined : 'ai-hint'}
+          >
+            {suggesting ? (
+              <>
+                <Spinner size={14} strokeWidth={2.4} aria-hidden />
+                작성 중…
+              </>
+            ) : (
+              <>
+                <Sparkles size={14} strokeWidth={2.2} aria-hidden />
+                AI 작성
+              </>
+            )}
+          </AiButton>
+        </LabelRow>
+        <Textarea
+          ref={quoteRef}
+          id="quote"
+          value={form.quote}
+          onChange={(e) => set({ quote: e.target.value })}
+          placeholder="마음에 남은 한 문장을 옮겨 적거나, AI 작성으로 시작해 보세요"
+          maxLength={QUOTE_MAX}
+          rows={5}
+          readOnly={suggesting}
+        />
+        <FieldFoot>
+          <AiHint id="ai-hint">
+            {bookTitle && form.tagLabel ? 'AI가 쓴 문장은 공유하기 전에 자유롭게 고칠 수 있어요' : '책과 상황을 고르면 AI 작성을 쓸 수 있어요'}
+          </AiHint>
+          <Counter $full={form.quote.length >= QUOTE_MAX}>
+            {form.quote.length}/{QUOTE_MAX}
+          </Counter>
+        </FieldFoot>
+      </Field>
+
       <PublicNote>
         <Globe size={14} strokeWidth={2.2} aria-hidden />
         커뮤니티 피드에 공개돼요. 내 책장에는 추가되지 않아요.
       </PublicNote>
+
+      <ConfirmDialog
+        open={confirmOverwrite}
+        title="AI 문장으로 바꿀까요?"
+        message="지금 적어 둔 문장은 지워지고 AI가 쓴 문장으로 바뀌어요."
+        confirmLabel="바꾸기"
+        tone="accent"
+        onConfirm={requestSuggestion}
+        onCancel={() => setConfirmOverwrite(false)}
+      />
+      {toast && <Toast key={toast.key} message={toast.message} />}
     </FormScreen>
   );
 }
@@ -176,6 +252,67 @@ const TagOption = styled.label`
     outline: 2px solid ${({ theme }) => theme.colors.accent};
     outline-offset: 2px;
   }
+`;
+
+const spin = keyframes`
+  to { transform: rotate(360deg); }
+`;
+
+const Spinner = styled(Loader2)`
+  animation: ${spin} 0.8s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
+
+/* 'AI 작성' — 라벨 오른쪽의 작은 알약 버튼 */
+const AiButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space(1)};
+  height: 32px;
+  padding: 0 ${({ theme }) => theme.space(3)};
+  border: 1px solid ${({ theme }) => theme.colors.accent};
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: ${({ theme }) => theme.fontSize.sm};
+  font-weight: 700;
+  color: ${({ theme }) => theme.colors.accent};
+  background: ${({ theme }) => theme.colors.accentSoft};
+  cursor: pointer;
+  transition:
+    background ${({ theme }) => theme.motion.fast},
+    transform ${({ theme }) => theme.motion.fast};
+
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: 2px;
+  }
+
+  /* 작성 중에는 그대로 진하게 보이고, 조건이 안 맞을 때만 흐리게 */
+  &:disabled {
+    cursor: ${({ $loading }) => ($loading ? 'progress' : 'not-allowed')};
+    border-color: ${({ $loading, theme }) => ($loading ? theme.colors.accent : theme.colors.border)};
+    color: ${({ $loading, theme }) => ($loading ? theme.colors.accent : theme.colors.textTertiary)};
+    background: ${({ $loading, theme }) => ($loading ? theme.colors.accentSoft : theme.colors.surfaceMuted)};
+  }
+`;
+
+const FieldFoot = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+const AiHint = styled.p`
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textTertiary};
+  word-break: keep-all;
 `;
 
 const PublicNote = styled.p`
