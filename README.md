@@ -119,6 +119,21 @@ YES24_API_KEY: 발급받은-API-Key
 > **예스24 이용 조건** ([FAQ](https://developers.yes24.com/support/faq)): 책 정보가 보이는 화면에 **예스24 출처 표기**와 **예스24 상품 페이지 링크**를 둬야 하고(검색 결과·책 상세에 반영돼 있습니다),
 > API Key 는 서버에서만 호출하며(브라우저에 노출하지 않음), 전체 도서 정보를 모아 자체 DB 로 축적하거나 재배포하면 안 됩니다. 이 앱은 사용자가 고른 책만 저장합니다.
 
+### 5. AI 작성 키 (선택)
+
+글쓰기 화면의 **AI 작성** 버튼은 [Google Gemini API](https://ai.google.dev)로 고른 책과 상황 태그에 어울리는 한 줄을 만들어 줍니다.
+키가 없으면 이 버튼만 "지금은 쓸 수 없어요" 안내를 띄우고, 나머지 기능은 그대로 됩니다.
+
+1. [Google AI Studio](https://aistudio.google.com/apikey)에서 **Create API key**
+2. `application-local.yml` 에 추가 (또는 환경 변수 `GEMINI_API_KEY`, 모델을 바꿀 때만 `GEMINI_MODEL`)
+
+```yaml
+GEMINI_API_KEY: 발급받은-API-Key
+# GEMINI_MODEL: gemini-2.5-flash   # 기본값
+```
+
+키는 서버에서만 쓰고 브라우저에 노출하지 않습니다. 한 사용자당 1분에 10번까지 부를 수 있습니다.
+
 ---
 
 ## ▶️ 실행 방법
@@ -211,6 +226,7 @@ DROP DATABASE bookcanvas;
 | POST | `/api/books/completion` | 완독 인증 (독후감 200자 이상) | JWT |
 | GET | `/api/quotes` | 커뮤니티 피드 | 선택 |
 | POST / PUT / DELETE | `/api/quotes[/{id}]` | 글쓰기 · 수정 · 삭제 | JWT |
+| POST | `/api/quotes/ai-suggestion` | AI 한 줄 작성 (`bookTitle`, `author?`, `tagLabel` → `suggestion`, 저장 안 함). 1분 10회 초과 429, 키 없음 503 | JWT |
 | POST / DELETE | `/api/quotes/{id}/like` | 좋아요 · 취소 | JWT |
 | POST / DELETE | `/api/quotes/{id}/bookmark` | 북마크(저장) · 취소 | JWT |
 | GET | `/api/quotes/me/liked` · `/api/quotes/me/bookmarked` | 내가 좋아요 · 저장한 문장 (최근에 누른 순, `?page=&size=`) | JWT |
