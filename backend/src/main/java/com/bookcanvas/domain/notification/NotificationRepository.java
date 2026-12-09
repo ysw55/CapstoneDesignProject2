@@ -31,4 +31,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Modifying(clearAutomatically = true)
     @Query("UPDATE Notification n SET n.read = true WHERE n.recipient.id = :recipientId AND n.read = false")
     int markAllRead(@Param("recipientId") Long recipientId);
+
+    /** 이미 보낸 공지의 문구를 지금 문구로 맞춘다 (앱 이름 · 오타 수정 등) */
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Notification n SET n.title = :title, n.message = :message "
+            + "WHERE n.noticeKey = :noticeKey AND (n.title <> :title OR n.message <> :message)")
+    int syncNoticeText(@Param("noticeKey") String noticeKey, @Param("title") String title, @Param("message") String message);
 }

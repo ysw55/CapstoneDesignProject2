@@ -209,7 +209,7 @@ export default function Settings() {
         </Section>
       )}
 
-      <Version>Book Canvas v0.1.0</Version>
+      <Version>흔적 v0.1.0</Version>
 
       <WithdrawSheet
         open={withdrawOpen && isLoggedIn}

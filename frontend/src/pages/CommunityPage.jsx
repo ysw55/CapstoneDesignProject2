@@ -125,7 +125,7 @@ export default function CommunityPage() {
   return (
     <>
       <ScreenHeader
-        title="Book Canvas"
+        title="흔적"
         subtitle="오늘, 누군가의 마음에 남은 한 문장"
         right={
           <BellWrap>

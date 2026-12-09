@@ -56,7 +56,7 @@ public class BookCompletionService {
     /** 완독 인증 1회당 지급 포인트 */
     public static final int COMPLETION_REWARD_POINT = 100;
 
-    /** 도서 표지 이미지가 없을 때 지급하는 기본 스킨 (Book Canvas 딥그린 테마) */
+    /** 도서 표지 이미지가 없을 때 지급하는 기본 스킨 (흔적 딥그린 테마) */
     static final String DEFAULT_BACKGROUND_COLOR = "#1B4D3E";
     static final String DEFAULT_BORDER_COLOR = "#133A2F";
 

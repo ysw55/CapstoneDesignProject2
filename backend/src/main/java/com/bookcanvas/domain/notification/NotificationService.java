@@ -45,7 +45,7 @@ public class NotificationService {
 
     /** 가입 환영 공지 */
     public static final SystemNotice WELCOME = new SystemNotice("welcome", "환영해요",
-            "Book Canvas에 오신 걸 환영해요! 마음에 남은 한 문장을 기록하고, 완독한 책으로 나만의 서재를 꾸며 보세요.", true);
+            "흔적에 오신 걸 환영해요! 마음에 남은 한 문장을 기록하고, 완독한 책으로 나만의 서재를 꾸며 보세요.", true);
     /** 지금 알리는 업데이트 공지 — 새 공지는 key 를 바꿔 추가한다 */
     public static final SystemNotice CURRENT_UPDATE = new SystemNotice("update-2026-12", "새 기능이 열렸어요",
             "AI 한 줄 작성과 완독 표지 테마 기능이 새로 열렸어요. 글쓰기의 'AI 작성'과 프로필 꾸미기의 '책 완독'을 만나 보세요.", true);
@@ -162,6 +162,12 @@ public class NotificationService {
         } catch (Exception e) {
             log.warn("[Notification] 가입 환영 알림 실패 - userId={}: {}", event.userId(), e.getMessage());
         }
+    }
+
+    /** 이미 보낸 공지 문구를 지금 문구로 바꾼다. 바뀐 알림 수를 돌려준다. */
+    @Transactional
+    public int syncNoticeText(SystemNotice notice) {
+        return notificationRepository.syncNoticeText(notice.key(), notice.title(), notice.message());
     }
 
     /**

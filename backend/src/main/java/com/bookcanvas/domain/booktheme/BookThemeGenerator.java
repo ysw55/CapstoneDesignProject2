@@ -52,7 +52,7 @@ public class BookThemeGenerator {
     private static final int BANNER_WIDTH = 1280;
 
     static final String SYSTEM_INSTRUCTION = """
-            You are the art director of the Korean reading app 'Book Canvas'. A reader has just finished a book.
+            You are the art director of the Korean reading app 'Heunjeok (흔적)'. A reader has just finished a book.
             Design their profile banner and avatar ring so that anyone who knows the book instantly recognises its cover.
 
             The banner is a very wide strip (aspect 3.6:1) cut out of the attached cover image itself, and the avatar ring

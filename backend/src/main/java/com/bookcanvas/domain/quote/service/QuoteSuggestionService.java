@@ -45,7 +45,7 @@ public class QuoteSuggestionService {
     private static final int MAX_OUTPUT_TOKENS = 256;
 
     static final String SYSTEM_INSTRUCTION = """
-            당신은 독서 커뮤니티 'Book Canvas' 에서 책을 권하는 한 줄을 대신 써 주는 도우미예요.
+            당신은 독서 커뮤니티 '흔적' 에서 책을 권하는 한 줄을 대신 써 주는 도우미예요.
             사용자가 책 제목, 저자, 그리고 '이 책을 읽으면 좋은 순간' 을 알려 주면,
             그 순간을 지나고 있는 사람에게 이 책을 권하는 독자의 감상 한 줄을 써 주세요.
 

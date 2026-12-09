@@ -94,7 +94,7 @@ export default function AuthSheet({ open, onClose, initialMode = LOGIN, onSucces
   const bannerMessage = serverError && !serverError.fieldErrors?.length ? serverError.message : null;
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={mode === LOGIN ? '다시 만나서 반가워요' : 'Book Canvas 시작하기'}>
+    <BottomSheet open={open} onClose={onClose} title={mode === LOGIN ? '다시 만나서 반가워요' : '흔적 시작하기'}>
       <Form onSubmit={handleSubmit} noValidate>
         <Segmented role="tablist" aria-label="로그인 또는 회원가입">
           <SegmentButton type="button" role="tab" aria-selected={mode === LOGIN} $active={mode === LOGIN} onClick={() => switchMode(LOGIN)}>
