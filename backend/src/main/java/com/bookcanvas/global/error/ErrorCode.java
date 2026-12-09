@@ -60,7 +60,11 @@ public enum ErrorCode {
     QUOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 글만 수정·삭제할 수 있어요."),
     INVALID_TAG(HttpStatus.BAD_REQUEST, "존재하지 않는 상황 태그예요."),
     CANNOT_REPORT_OWN_QUOTE(HttpStatus.BAD_REQUEST, "내가 쓴 글은 신고할 수 없어요."),
-    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요.");
+    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
+
+    // ── 랭킹 ──
+    INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
+    INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");
 
     private final HttpStatus status;
     private final String message;

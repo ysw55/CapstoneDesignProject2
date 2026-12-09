@@ -37,7 +37,7 @@ public class SecurityConfig {
     /** 로그인 없이 호출할 수 있는 API */
     private static final String[] PUBLIC_POST = {"/api/auth/signup", "/api/auth/login", "/api/auth/demo-login"};
     /** 피드·댓글 읽기는 비로그인도 가능 (토큰이 있으면 liked/mine 계산에 사용) */
-    private static final String[] PUBLIC_GET = {"/api/quotes", "/api/quotes/*/comments"};
+    private static final String[] PUBLIC_GET = {"/api/quotes", "/api/quotes/*/comments", "/api/rankings/**"};
 
     private final JwtTokenProvider jwtTokenProvider;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
