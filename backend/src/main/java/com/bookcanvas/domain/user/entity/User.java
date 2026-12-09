@@ -92,6 +92,16 @@ public class User {
     @Column(name = "reward_point", nullable = false)
     private int rewardPoint = 0;
 
+    /** 커뮤니티 알림: 내 글에 좋아요 · 저장 · 댓글이 달리면 알림 받기 (설정 화면 스위치) */
+    @ColumnDefault("true")
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled = true;
+
+    /** 서비스 알림: 공지 · 업데이트 받기 (중요 공지는 꺼도 받는다) */
+    @ColumnDefault("true")
+    @Column(name = "service_notification_enabled", nullable = false)
+    private boolean serviceNotificationEnabled = true;
+
     // 사용자가 등록한 구절 목록 (양방향 관계, 읽기 전용 참조)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<Quote> quotes = new ArrayList<>();
@@ -167,6 +177,12 @@ public class User {
     }
 
     /** 책 완독 테마 적용 (null 이면 해제) — 완독 인증 여부는 호출하는 쪽에서 검증 */
+    /** 알림 설정 — null 인 값은 그대로 둔다 */
+    public void changeNotificationSettings(Boolean community, Boolean service) {
+        if (community != null) this.notificationEnabled = community;
+        if (service != null) this.serviceNotificationEnabled = service;
+    }
+
     public void changeProfileBookTheme(BookProfileTheme theme) {
         this.profileBookTheme = theme;
     }

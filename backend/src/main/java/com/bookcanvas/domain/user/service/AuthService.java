@@ -14,6 +14,9 @@ import com.bookcanvas.global.config.DemoProperties;
 import com.bookcanvas.global.error.BusinessException;
 import com.bookcanvas.global.error.ErrorCode;
 import com.bookcanvas.global.security.JwtTokenProvider;
+import com.bookcanvas.domain.notification.UserJoinedEvent;
+import com.bookcanvas.domain.user.dto.NotificationSettingsRequestDto;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -39,6 +42,8 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final DemoProperties demoProperties;
     private final BookThemeService bookThemeService;
+    /** 가입 환영 · 업데이트 공지 — 커밋 뒤 NotificationService 가 받는다 */
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 회원가입 후 바로 로그인된 상태가 되도록 토큰까지 발급합니다.
@@ -70,6 +75,7 @@ public class AuthService {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
 
+        eventPublisher.publishEvent(new UserJoinedEvent(user.getId()));
         log.info("[Auth] 회원가입 완료 - userId={}", user.getId());
         return issueToken(user);
     }
@@ -96,6 +102,15 @@ public class AuthService {
     public UserResponseDto getMe(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        return toResponse(user);
+    }
+
+    /** 알림 설정 저장 (설정 화면의 커뮤니티 · 서비스 알림 스위치) — 보낸 값만 바뀐다 */
+    @Transactional
+    public UserResponseDto updateNotificationSettings(Long userId, NotificationSettingsRequestDto request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        user.changeNotificationSettings(request.notificationEnabled(), request.serviceNotificationEnabled());
         return toResponse(user);
     }
 
@@ -162,14 +177,17 @@ public class AuthService {
         }
         DemoAccounts account = DemoAccounts.of(provider);
 
-        User user = userRepository.findByEmail(account.email())
-                .orElseGet(() -> userRepository.save(User.builder()
-                        .email(account.email())
-                        .username(account.username())
-                        // 소셜 계정은 비밀번호 로그인을 쓰지 않으므로 추측 불가능한 값으로 채움
-                        .password(passwordEncoder.encode(UUID.randomUUID().toString()))
-                        .provider(account.provider())
-                        .build()));
+        User user = userRepository.findByEmail(account.email()).orElseGet(() -> {
+            User created = userRepository.save(User.builder()
+                    .email(account.email())
+                    .username(account.username())
+                    // 소셜 계정은 비밀번호 로그인을 쓰지 않으므로 추측 불가능한 값으로 채움
+                    .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                    .provider(account.provider())
+                    .build());
+            eventPublisher.publishEvent(new UserJoinedEvent(created.getId()));
+            return created;
+        });
 
         if (user.getProvider() != account.provider()) {
             // 누군가 같은 이메일로 일반 가입해 둔 경우 — 그 계정으로 로그인시키지 않음

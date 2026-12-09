@@ -268,6 +268,7 @@ DROP DATABASE bookcanvas;
 | GET | `/api/quotes` | 커뮤니티 피드 | 선택 |
 | POST / PUT / DELETE | `/api/quotes[/{id}]` | 글쓰기 · 수정 · 삭제 | JWT |
 | POST | `/api/quotes/ai-suggestion` | AI 한 줄 작성 (`bookTitle`, `author?`, `tagLabel` → `suggestion`, 저장 안 함). 1분 10회 초과 429, 키 없음 503 | JWT |
+| GET | `/api/quotes/{id}` | 글 하나 (알림에서 열 때, 지워졌으면 404) | 선택 |
 | POST / DELETE | `/api/quotes/{id}/like` | 좋아요 · 취소 | JWT |
 | POST / DELETE | `/api/quotes/{id}/bookmark` | 북마크(저장) · 취소 | JWT |
 | GET | `/api/quotes/me/liked` · `/api/quotes/me/bookmarked` | 내가 좋아요 · 저장한 문장 (최근에 누른 순, `?page=&size=`) | JWT |
@@ -275,6 +276,10 @@ DROP DATABASE bookcanvas;
 | POST | `/api/quotes/{id}/report` | 글 신고 (`reason`: SPAM · ABUSE · ADULT · COPYRIGHT · OTHER) — 신고한 글은 내 피드에서 숨김 | JWT |
 | POST / DELETE | `/api/users/{id}/block` | 사용자 차단 · 해제 — 차단한 사람의 글·댓글이 내게 안 보임 | JWT |
 | GET | `/api/users/me/blocks` | 내가 차단한 사용자 | JWT |
+| GET | `/api/notifications` | 내 알림 최신순 50건 (공지 `SYSTEM` + 내 글의 `LIKE` · `BOOKMARK` · `COMMENT`) | JWT |
+| GET | `/api/notifications/unread-count` | 읽지 않은 알림 수 `{ unreadCount }` | JWT |
+| PUT | `/api/notifications/{id}/read` · `/api/notifications/read-all` | 하나 · 모두 읽음 (남의 알림은 404) | JWT |
+| PUT | `/api/auth/settings` | 알림 설정 `{ notificationEnabled, serviceNotificationEnabled }` (보낸 값만 바뀜, `/me` 에 포함) | JWT |
 
 인증이 필요한 요청에는 `Authorization: Bearer <accessToken>` 헤더를 붙입니다. 에러는 `{ status, code, message, fieldErrors }` 형식으로 응답합니다.
 

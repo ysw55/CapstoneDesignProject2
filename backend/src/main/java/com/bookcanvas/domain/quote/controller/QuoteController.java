@@ -55,6 +55,12 @@ public class QuoteController {
         return ResponseEntity.ok(quoteService.getFeed(userIdOrNull(authUser), tagIds, pageable));
     }
 
+    /** 글 하나 (알림에서 열 때) — 지워졌으면 404 */
+    @GetMapping("/{quoteId}")
+    public ResponseEntity<QuoteResponse> getOne(@AuthenticationPrincipal AuthUser authUser, @PathVariable Long quoteId) {
+        return ResponseEntity.ok(quoteService.getOne(userIdOrNull(authUser), quoteId));
+    }
+
     @PostMapping
     public ResponseEntity<QuoteResponse> create(
             @AuthenticationPrincipal AuthUser authUser,

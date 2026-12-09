@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { Bell, PenLine, RefreshCw } from 'lucide-react';
@@ -15,6 +15,16 @@ import Button from '../components/common/Button';
 import { useAppData } from '../context/AppDataContext';
 import { useAuth } from '../context/AuthContext';
 import useFlashToast from '../hooks/useFlashToast';
+import NotificationSheet from '../components/notification/NotificationSheet';
+import { BottomSheet } from '../components/common/Modal';
+import { mapQuote } from '../context/AppDataContext';
+import { fetchUnreadCount } from '../api/notifications';
+import { fetchQuote } from '../api/quotes';
+
+/** 읽지 않은 알림 수를 다시 확인하는 간격 */
+const UNREAD_POLL_MS = 60_000;
+
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 const ALL = '전체';
 const tagKey = (tag) => `${tag.emoji} ${tag.label}`;
@@ -28,6 +38,69 @@ export default function CommunityPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [moreTarget, setMoreTarget] = useState(null); // 신고·차단 시트를 연 글
   const [toast, showToast] = useFlashToast(clearHighlight);
+  const [notiOpen, setNotiOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [focus, setFocus] = useState(null); // 알림에서 온 글: { id, comments: 댓글 창 열기 신호 }
+  const [focusedPost, setFocusedPost] = useState(null); // 피드에 없는 글은 시트로
+
+  // 읽지 않은 알림 수: 들어올 때 · 화면으로 돌아올 때 · 1분마다
+  const refreshUnread = useCallback(() => {
+    if (!isLoggedIn) return;
+    fetchUnreadCount()
+      .then((r) => setUnreadCount(r.unreadCount))
+      .catch(() => {});
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    if (!isLoggedIn) {
+      setUnreadCount(0);
+      return undefined;
+    }
+    refreshUnread();
+    const timer = setInterval(refreshUnread, UNREAD_POLL_MS);
+    const onVisible = () => document.visibilityState === 'visible' && refreshUnread();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isLoggedIn, refreshUnread]);
+
+  // 알림 버튼: 비로그인이면 로그인 시트부터
+  const handleBell = () => (isLoggedIn ? setNotiOpen(true) : openLogin());
+
+  // 알림을 누르면: 글이 피드에 있으면 그 위치로(댓글 알림이면 댓글 창까지), 없으면 글을 불러와 시트로
+  const openNotification = async (n) => {
+    setNotiOpen(false);
+    if (!n.targetQuoteId) return;
+    const wantComments = n.type === 'COMMENT' ? Date.now() : 0;
+    if (posts.some((p) => p.id === n.targetQuoteId)) {
+      setActiveTag(ALL);
+      setFocus({ id: n.targetQuoteId, comments: wantComments });
+      return;
+    }
+    try {
+      setFocusedPost({ post: mapQuote(await fetchQuote(n.targetQuoteId)), comments: wantComments });
+    } catch (err) {
+      showToast(err?.status === 404 ? '삭제된 글이에요.' : err?.message || '글을 불러오지 못했어요.');
+    }
+  };
+
+  // 포커스한 글로 스크롤 (시트가 닫히고 '전체' 탭으로 바뀐 다음 프레임에)
+  useEffect(() => {
+    if (!focus) return undefined;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`post-${focus.id}`)?.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    });
+    const timer = setTimeout(() => setFocus((f) => (f === focus ? { ...f, done: true } : f)), 2400);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [focus]);
 
   // 피드에 있는 상황 태그를 중복 없이 뽑아 필터 칩으로 사용
   const tags = useMemo(() => [ALL, ...new Set(posts.map((p) => tagKey(p.tag)))], [posts]);
@@ -55,9 +128,16 @@ export default function CommunityPage() {
         title="Book Canvas"
         subtitle="오늘, 누군가의 마음에 남은 한 문장"
         right={
-          <IconButton aria-label="알림">
-            <Bell size={22} strokeWidth={1.8} />
-          </IconButton>
+          <BellWrap>
+            <IconButton
+              aria-label={unreadCount > 0 ? `알림, 읽지 않은 알림 ${unreadCount}개` : '알림'}
+              aria-haspopup="dialog"
+              onClick={handleBell}
+            >
+              <Bell size={22} strokeWidth={1.8} />
+            </IconButton>
+            {unreadCount > 0 && <UnreadBadge aria-hidden>{unreadCount > 99 ? '99+' : unreadCount}</UnreadBadge>}
+          </BellWrap>
         }
       />
 
@@ -95,7 +175,8 @@ export default function CommunityPage() {
           <li key={post.id}>
             <QuoteCard
               post={post}
-              highlight={post.id === highlightPostId}
+              highlight={post.id === highlightPostId || (focus?.id === post.id && !focus.done)}
+              openCommentsSignal={focus?.id === post.id ? focus.comments : 0}
               onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
               onDelete={setDeleteTarget}
               onMore={setMoreTarget}
@@ -116,6 +197,35 @@ export default function CommunityPage() {
 
       <RecordSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
 
+      <NotificationSheet
+        open={notiOpen}
+        onClose={() => {
+          setNotiOpen(false);
+          refreshUnread();
+        }}
+        onOpenNotification={openNotification}
+        onUnreadChange={setUnreadCount}
+      />
+
+      {/* 피드에 없는 글(오래된 글 등)을 알림에서 열었을 때 */}
+      <BottomSheet open={Boolean(focusedPost)} onClose={() => setFocusedPost(null)} title="알림 받은 글">
+        {focusedPost && (
+          <QuoteCard
+            post={focusedPost.post}
+            openCommentsSignal={focusedPost.comments}
+            onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
+            onDelete={(p) => {
+              setFocusedPost(null);
+              setDeleteTarget(p);
+            }}
+            onMore={(p) => {
+              setFocusedPost(null);
+              setMoreTarget(p);
+            }}
+          />
+        )}
+      </BottomSheet>
+
       <ReportBlockSheet post={moreTarget} onClose={() => setMoreTarget(null)} onDone={showToast} />
 
       <ConfirmDialog
@@ -129,6 +239,29 @@ export default function CommunityPage() {
     </>
   );
 }
+
+const BellWrap = styled.div`
+  position: relative;
+`;
+
+/* 읽지 않은 알림 수 — 알림 아이콘 오른쪽 위 */
+const UnreadBadge = styled.span`
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid ${({ theme }) => theme.colors.background};
+  border-radius: ${({ theme }) => theme.radius.pill};
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+  color: ${({ theme }) => theme.colors.onAccent};
+  background: ${({ theme }) => theme.colors.accent};
+  pointer-events: none;
+`;
 
 const ChipScroller = styled.div`
   display: flex;

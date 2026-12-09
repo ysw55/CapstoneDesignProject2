@@ -25,7 +25,11 @@ public record UserResponseDto(
         int rewardPoint,
         long completedBookCount,
         /** 적용 중인 책 완독 테마 (없으면 null) */
-        BookThemeDto bookTheme
+        BookThemeDto bookTheme,
+        /** 커뮤니티 알림(내 글 활동) 받기 */
+        boolean notificationEnabled,
+        /** 서비스 알림(공지 · 업데이트) 받기 */
+        boolean serviceNotificationEnabled
 ) {
     public static UserResponseDto of(User user, long completedBookCount) {
         return new UserResponseDto(
@@ -41,7 +45,9 @@ public record UserResponseDto(
                 user.getOwnedItemList(),
                 user.getRewardPoint(),
                 completedBookCount,
-                user.getProfileBookTheme() == null ? null : BookThemeDto.from(user.getProfileBookTheme())
+                user.getProfileBookTheme() == null ? null : BookThemeDto.from(user.getProfileBookTheme()),
+                user.isNotificationEnabled(),
+                user.isServiceNotificationEnabled()
         );
     }
 }

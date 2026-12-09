@@ -23,6 +23,10 @@ import com.bookcanvas.domain.user.repository.UserRepository;
 import com.bookcanvas.global.common.dto.PageResponse;
 import com.bookcanvas.global.error.BusinessException;
 import com.bookcanvas.global.error.ErrorCode;
+import com.bookcanvas.domain.notification.NotificationType;
+import com.bookcanvas.domain.notification.QuoteActivityEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import com.bookcanvas.domain.moderation.UserBlockRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -67,6 +71,9 @@ public class QuoteService {
     private final TagRepository tagRepository;
     private final UserRepository userRepository;
     private final BookFinder bookFinder;
+    private final UserBlockRepository userBlockRepository;
+    /** 좋아요 · 저장 · 댓글 알림 — 커밋 뒤 NotificationService 가 받는다 */
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 공개 피드 조회
@@ -85,6 +92,17 @@ public class QuoteService {
 
         Map<Long, QuoteResponse> byId = toResponseMap(page.getContent(), currentUserId);
         return PageResponse.from(page.map(q -> byId.get(q.getId())));
+    }
+
+    /**
+     * 글 하나 (알림을 눌러 피드에 없는 글을 열 때). 지워졌거나 차단한 사람의 글이면 404 QUOTE_NOT_FOUND.
+     */
+    public QuoteResponse getOne(Long currentUserId, Long quoteId) {
+        Quote quote = getQuote(quoteId);
+        if (currentUserId != null && userBlockRepository.existsByBlockerIdAndBlockedId(currentUserId, quote.getUser().getId())) {
+            throw new BusinessException(ErrorCode.QUOTE_NOT_FOUND);
+        }
+        return toResponseMap(List.of(quote), currentUserId).get(quoteId);
     }
 
     /**
@@ -196,6 +214,7 @@ public class QuoteService {
         if (!quoteLikeRepository.existsByUserIdAndQuoteId(userId, quoteId)) {
             try {
                 quoteLikeRepository.saveAndFlush(new QuoteLike(getUser(userId), quote));
+                eventPublisher.publishEvent(new QuoteActivityEvent(NotificationType.LIKE, userId, quoteId, null));
             } catch (DataIntegrityViolationException e) {
                 // 더블 탭으로 동시에 두 번 들어온 경우 — 이미 좋아요 상태이므로 무시
                 log.debug("[Quote] 좋아요 중복 요청 무시 - userId={}, quoteId={}", userId, quoteId);
@@ -219,6 +238,7 @@ public class QuoteService {
         if (!quoteBookmarkRepository.existsByUserIdAndQuoteId(userId, quoteId)) {
             try {
                 quoteBookmarkRepository.saveAndFlush(new QuoteBookmark(getUser(userId), quote));
+                eventPublisher.publishEvent(new QuoteActivityEvent(NotificationType.BOOKMARK, userId, quoteId, null));
             } catch (DataIntegrityViolationException e) {
                 log.debug("[Quote] 북마크 중복 요청 무시 - userId={}, quoteId={}", userId, quoteId);
             }
@@ -246,6 +266,7 @@ public class QuoteService {
     public CommentDto.Response addComment(Long userId, Long quoteId, CommentDto.Request request) {
         QuoteComment comment = new QuoteComment(getUser(userId), getQuote(quoteId), request.content());
         quoteCommentRepository.saveAndFlush(comment);
+        eventPublisher.publishEvent(new QuoteActivityEvent(NotificationType.COMMENT, userId, quoteId, request.content()));
         return CommentDto.Response.of(comment, userId);
     }
 

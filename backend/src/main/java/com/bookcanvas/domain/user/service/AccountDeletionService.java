@@ -29,6 +29,7 @@ public class AccountDeletionService {
     /** FK 제약에 걸리지 않도록 참조하는 쪽부터 지우는 순서 */
     private static final List<String> DELETIONS = List.of(
             // 내가 남긴 것 + 내 글에 다른 사람이 남긴 것
+            "DELETE FROM Notification x WHERE x.recipient.id = :userId OR x.actor.id = :userId",
             "DELETE FROM QuoteLike x WHERE x.user.id = :userId OR x.quote.id IN " + MY_QUOTES,
             "DELETE FROM QuoteBookmark x WHERE x.user.id = :userId OR x.quote.id IN " + MY_QUOTES,
             "DELETE FROM QuoteComment x WHERE x.user.id = :userId OR x.quote.id IN " + MY_QUOTES,

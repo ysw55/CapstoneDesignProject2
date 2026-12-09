@@ -32,3 +32,9 @@ export const demoLogin = (provider) =>
  * 테두리 장식과 책 완독 테마는 함께 고를 수 없다(400 BOOK_THEME_WITH_FRAME). 갱신된 내 정보를 돌려준다
  */
 export const updateProfileSkin = (payload) => apiFetch('/api/auth/profile-skin', { method: 'PUT', body: payload });
+
+/**
+ * 알림 설정 저장 — 보낸 값만 바뀐다. 갱신된 내 정보를 돌려준다
+ * @param {{ notificationEnabled?: boolean, serviceNotificationEnabled?: boolean }} payload
+ */
+export const updateSettings = (payload) => apiFetch('/api/auth/settings', { method: 'PUT', body: payload });

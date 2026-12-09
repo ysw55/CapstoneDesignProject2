@@ -72,6 +72,9 @@ public enum ErrorCode {
     BOOK_THEME_LOCKED(HttpStatus.FORBIDDEN, "완독 인증한 책의 테마만 적용할 수 있어요."),
     BOOK_THEME_WITH_FRAME(HttpStatus.BAD_REQUEST, "테두리 장식과 책 완독 테마는 하나만 고를 수 있어요."),
 
+    // 알림
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없어요."),
+
     // ── 랭킹 ──
     INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
     INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");

@@ -107,6 +107,16 @@ export function AuthProvider({ children }) {
     []
   );
 
+  /** 알림 설정 저장 (설정 화면 스위치) — 서버 응답으로 내 정보 갱신 */
+  const updateSettings = useCallback(
+    (payload) =>
+      authApi.updateSettings(payload).then((me) => {
+        setUser(me);
+        return me;
+      }),
+    []
+  );
+
   /** 내 정보 다시 불러오기 (예: 적용한 책 완독 테마가 AI 테마로 바뀌었을 때). 실패는 조용히 무시 */
   const refreshUser = useCallback(
     () =>
@@ -153,12 +163,13 @@ export function AuthProvider({ children }) {
       applyCompletionReward,
       updateProfileSkin,
       refreshUser,
+      updateSettings,
       purchaseItem,
       loginSheet,
       openLogin,
       closeLogin,
     }),
-    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, purchaseItem, loginSheet, openLogin, closeLogin]
+    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, updateSettings, purchaseItem, loginSheet, openLogin, closeLogin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

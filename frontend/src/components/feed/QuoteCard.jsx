@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { Bookmark, BookOpen, Heart, MessageCircle, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { isMyPost, useAppData } from '../../context/AppDataContext';
@@ -13,7 +13,7 @@ import CommentPanel from './CommentPanel';
  * - onEdit / onDelete: 내가 쓴 글일 때만 우측 상단에 수정·삭제 버튼 표시
  * - onMore: 다른 사람 글일 때 우측 상단 점 3개 (신고·차단)
  */
-export default function QuoteCard({ post, highlight = false, onEdit, onDelete, onMore }) {
+export default function QuoteCard({ post, highlight = false, onEdit, onDelete, onMore, openCommentsSignal }) {
   const { toggleLike, toggleBookmark } = useAppData();
   const { isLoggedIn, openLogin } = useAuth();
   const mine = isMyPost(post);
@@ -33,10 +33,14 @@ export default function QuoteCard({ post, highlight = false, onEdit, onDelete, o
     }
     toggleBookmark(post).catch(() => {});
   };
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(Boolean(openCommentsSignal));
+  // 댓글 알림을 눌러 이 글로 왔을 때 댓글 창을 연다 (값이 바뀔 때마다)
+  useEffect(() => {
+    if (openCommentsSignal) setCommentsOpen(true);
+  }, [openCommentsSignal]);
 
   return (
-    <Card $highlight={highlight}>
+    <Card id={`post-${post.id}`} $highlight={highlight}>
       <Header>
         <ProfileAvatar name={post.userName} background={post.userSkin?.background} border={post.userSkin?.border} image={post.userSkin?.image} frame={post.userSkin?.frame} size={36} />
         <Meta>

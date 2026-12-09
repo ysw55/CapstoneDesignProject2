@@ -27,8 +27,8 @@ function useModalBehavior(open, onClose, panelRef) {
   }, [open, panelRef]);
 }
 
-/** 화면 아래에서 올라오는 시트 */
-export function BottomSheet({ open, onClose, title, children }) {
+/** 화면 아래에서 올라오는 시트. headerAction 은 제목 오른쪽에 놓을 버튼 (예: 모두 읽음) */
+export function BottomSheet({ open, onClose, title, headerAction, children }) {
   const panelRef = useRef(null);
   useModalBehavior(open, onClose, panelRef);
   if (!open) return null;
@@ -43,7 +43,15 @@ export function BottomSheet({ open, onClose, title, children }) {
         onClick={(e) => e.stopPropagation()}
       >
         <Grabber aria-hidden />
-        {title && <SheetTitle>{title}</SheetTitle>}
+        {title &&
+          (headerAction ? (
+            <SheetHeader>
+              <SheetTitle as="h2">{title}</SheetTitle>
+              {headerAction}
+            </SheetHeader>
+          ) : (
+            <SheetTitle>{title}</SheetTitle>
+          ))}
         {children}
       </SheetPanel>
     </Backdrop>,
@@ -139,6 +147,18 @@ const Grabber = styled.div`
   margin: 0 auto ${({ theme }) => theme.space(4)};
   border-radius: ${({ theme }) => theme.radius.pill};
   background: ${({ theme }) => theme.colors.switchOff};
+`;
+
+const SheetHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space(2)};
+  margin-bottom: ${({ theme }) => theme.space(4)};
+
+  > h2 {
+    margin-bottom: 0;
+  }
 `;
 
 const SheetTitle = styled.h2`

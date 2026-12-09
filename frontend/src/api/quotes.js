@@ -9,6 +9,9 @@ import { apiFetch } from './client';
 export const fetchFeed = ({ page = 0, size = 30 } = {}) => apiFetch(`/api/quotes?page=${page}&size=${size}`);
 
 /** @param {{ bookTitle, author, content, tagName }} payload */
+/** 글 하나 (알림에서 열 때) — 지워졌으면 404 QUOTE_NOT_FOUND */
+export const fetchQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}`);
+
 export const createQuote = (payload) => apiFetch('/api/quotes', { method: 'POST', body: payload });
 
 /**
