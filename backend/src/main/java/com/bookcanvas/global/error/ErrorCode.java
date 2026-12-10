@@ -29,6 +29,7 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일이에요."),
     DUPLICATE_USERNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 사용자예요."),
+    PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 볼 수 없어요. 탈퇴했거나 차단한 사용자예요."),
     INVALID_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않아요."),
     SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호가 현재 비밀번호와 같아요."),
     SOCIAL_ACCOUNT_PASSWORD(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 변경할 수 없어요."),
@@ -69,7 +70,9 @@ public enum ErrorCode {
 
     // ── 책 완독 테마 ──
     BOOK_THEME_NOT_FOUND(HttpStatus.NOT_FOUND, "책 완독 테마를 찾을 수 없어요."),
-    BOOK_THEME_LOCKED(HttpStatus.FORBIDDEN, "완독 인증한 책의 테마만 적용할 수 있어요."),
+    BOOK_THEME_LOCKED(HttpStatus.FORBIDDEN, "상점에서 산 책 완독 테마만 적용할 수 있어요."),
+    BOOK_THEME_NOT_CERTIFIED(HttpStatus.BAD_REQUEST, "완독 인증한 책의 테마만 살 수 있어요."),
+    BOOK_THEME_ALREADY_PURCHASED(HttpStatus.CONFLICT, "이미 가지고 있는 책 테마예요."),
     BOOK_THEME_WITH_FRAME(HttpStatus.BAD_REQUEST, "테두리 장식과 책 완독 테마는 하나만 고를 수 있어요."),
 
     // 알림

@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import styled, { keyframes } from 'styled-components';
 import { Globe, Loader2, Sparkles } from 'lucide-react';
 import FormScreen, { Counter, Field, Label, LabelRow, Textarea } from '../components/form/FormScreen';
@@ -7,8 +7,8 @@ import LoadingScreen from '../components/common/LoadingScreen';
 import { ConfirmDialog } from '../components/common/Modal';
 import Toast from '../components/common/Toast';
 import BookPicker, { initialBookPick, resolveBookPick } from '../components/form/BookPicker';
-import { suggestQuote } from '../api/quotes';
-import { isMyPost, useAppData } from '../context/AppDataContext';
+import { fetchQuote, suggestQuote } from '../api/quotes';
+import { isMyPost, mapQuote, useAppData } from '../context/AppDataContext';
 import useFlashToast from '../hooks/useFlashToast';
 import { TAG_OPTIONS } from '../mockData';
 
@@ -17,20 +17,37 @@ const QUOTE_MAX = 300;
 /** 커뮤니티 글쓰기 / 수정 (/posts/new, /posts/:postId/edit) — 서버 데이터가 준비된 뒤 폼을 연다 */
 export default function PostFormPage() {
   const { postId } = useParams();
-  const { posts, feedStatus, shelfStatus } = useAppData();
+  const { feedStatus, shelfStatus, findPost, showPostsOutsideFeed } = useAppData();
+  const found = postId ? findPost(Number(postId)) : null;
+  // 피드(최신 30개)에 없는 오래된 글이면 서버에서 하나만 불러온다 — 'loading' | 'missing'
+  const [lookup, setLookup] = useState(null);
+  const needLookup = Boolean(postId) && feedStatus !== 'loading' && !found;
+
+  useEffect(() => {
+    if (!needLookup || lookup) return;
+    setLookup('loading');
+    fetchQuote(postId)
+      .then((res) => {
+        showPostsOutsideFeed([mapQuote(res)]);
+        setLookup(null);
+      })
+      .catch(() => setLookup('missing'));
+  }, [needLookup, lookup, postId, showPostsOutsideFeed]);
 
   // 주소로 바로 들어온 경우 피드·책장을 불러올 때까지 대기 (폼 초기값이 비지 않도록)
   if ((postId && feedStatus === 'loading') || shelfStatus === 'loading') return <LoadingScreen />;
+  if (needLookup && lookup !== 'missing') return <LoadingScreen />;
 
-  const editing = postId ? posts.find((p) => String(p.id) === postId) : null;
   // 없는 글이거나 남의 글이면 수정 불가
-  if (postId && (!editing || !isMyPost(editing))) return <Navigate to="/" replace />;
+  if (postId && (!found || !isMyPost(found))) return <Navigate to="/" replace />;
 
-  return <PostForm editing={editing} />;
+  return <PostForm editing={found ?? null} />;
 }
 
 function PostForm({ editing }) {
   const navigate = useNavigate();
+  // '내가 올린 글' 처럼 다른 화면에서 수정하러 왔으면 저장 뒤 그 화면으로 돌아간다
+  const returnTo = useLocation().state?.returnTo ?? '/';
   const { books, addPost, updatePost } = useAppData();
   const isEdit = Boolean(editing);
   const [error, setError] = useState(null);
@@ -102,7 +119,7 @@ function PostForm({ editing }) {
     try {
       if (isEdit) await updatePost(editing.id, post);
       else await addPost(post);
-      navigate('/', { replace: true, state: { toast: isEdit ? '글을 수정했어요' : '커뮤니티에 공유했어요' } });
+      navigate(isEdit ? returnTo : '/', { replace: true, state: { toast: isEdit ? '글을 수정했어요' : '커뮤니티에 공유했어요' } });
     } catch (err) {
       setError(err.message);
       setSaving(false);

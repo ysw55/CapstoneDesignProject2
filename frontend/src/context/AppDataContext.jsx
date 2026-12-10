@@ -32,7 +32,13 @@ export const mapQuote = (q) => ({
   userId: q.author.userId,
   userName: q.author.username,
   userInitial: initialOf(q.author.username),
-  userSkin: { background: q.author.profileBackgroundColor, border: q.author.profileBorderColor, image: q.author.profileImage, frame: q.author.profileFrame },
+  userSkin: {
+    background: q.author.profileBackgroundColor,
+    border: q.author.profileBorderColor,
+    image: q.author.profileImage,
+    frame: q.author.profileFrame,
+    bookTheme: q.author.bookTheme ?? null, // 작성자가 적용한 책 완독 테마 (아바타 테두리)
+  },
   tag: tagFromName(q.tags[0]?.name ?? ''),
   bookTitle: q.book.title,
   author: q.book.author,
@@ -115,9 +121,26 @@ const initialState = {
   highlightPostId: null, // 방금 추가/수정한 항목을 잠깐 강조
   highlightBookId: null,
   highlightBookIsNew: false,
+  // 피드(최신 30개) 밖에서 보여 주는 글 { [id]: post } — 내가 올린 글 목록, 알림으로 연 글.
+  // 좋아요 · 저장 · 댓글 · 수정 · 삭제가 피드 글과 똑같이 반영되도록 같은 리듀서로 고친다.
+  extraPosts: {},
 };
 
 const patchPost = (posts, id, fn) => posts.map((p) => (p.id === id ? fn(p) : p));
+
+/** 피드와 피드 밖 글 양쪽에서 같은 글을 함께 고친다 */
+const patchEverywhere = (state, id, fn) => ({
+  ...state,
+  posts: patchPost(state.posts, id, fn),
+  extraPosts: state.extraPosts[id] ? { ...state.extraPosts, [id]: fn(state.extraPosts[id]) } : state.extraPosts,
+});
+
+const withoutExtra = (extraPosts, id) => {
+  if (!extraPosts[id]) return extraPosts;
+  const next = { ...extraPosts };
+  delete next[id];
+  return next;
+};
 
 function reducer(state, action) {
   switch (action.type) {
@@ -132,31 +155,36 @@ function reducer(state, action) {
       return { ...state, posts: [action.post, ...state.posts], highlightPostId: action.post.id };
     case 'POST_UPDATED':
       return {
-        ...state,
         // 이미 불러온 댓글은 유지
-        posts: patchPost(state.posts, action.post.id, (p) => ({ ...action.post, comments: p.comments })),
+        ...patchEverywhere(state, action.post.id, (p) => ({ ...action.post, comments: p.comments })),
         highlightPostId: action.post.id,
       };
     case 'POST_REMOVED':
-      return { ...state, posts: state.posts.filter((p) => p.id !== action.id) };
+      return {
+        ...state,
+        posts: state.posts.filter((p) => p.id !== action.id),
+        extraPosts: withoutExtra(state.extraPosts, action.id),
+      };
     case 'USER_BLOCKED':
-      return { ...state, posts: state.posts.filter((p) => p.userId !== action.userId) };
+      return {
+        ...state,
+        posts: state.posts.filter((p) => p.userId !== action.userId),
+        extraPosts: Object.fromEntries(Object.entries(state.extraPosts).filter(([, p]) => p.userId !== action.userId)),
+      };
     case 'POST_PATCH':
-      return { ...state, posts: patchPost(state.posts, action.id, (p) => ({ ...p, ...action.patch })) };
+      return patchEverywhere(state, action.id, (p) => ({ ...p, ...action.patch }));
     case 'COMMENTS_LOADED':
-      return {
-        ...state,
-        posts: patchPost(state.posts, action.id, (p) => ({ ...p, comments: action.comments, commentCount: action.comments.length })),
-      };
+      return patchEverywhere(state, action.id, (p) => ({ ...p, comments: action.comments, commentCount: action.comments.length }));
     case 'COMMENT_ADDED':
-      return {
-        ...state,
-        posts: patchPost(state.posts, action.id, (p) => ({
-          ...p,
-          comments: [...(p.comments ?? []), action.comment],
-          commentCount: p.commentCount + 1,
-        })),
-      };
+      return patchEverywhere(state, action.id, (p) => ({
+        ...p,
+        comments: [...(p.comments ?? []), action.comment],
+        commentCount: p.commentCount + 1,
+      }));
+    case 'EXTRA_POSTS_SET':
+      return { ...state, extraPosts: { ...state.extraPosts, ...Object.fromEntries(action.posts.map((p) => [p.id, p])) } };
+    case 'EXTRA_POSTS_RESET':
+      return { ...state, extraPosts: {} };
 
     case 'SHELF_LOADING':
       return { ...state, shelfStatus: 'loading', shelfError: null };
@@ -261,6 +289,7 @@ export function AppDataProvider({ children }) {
   useEffect(() => {
     if (authStatus === 'restoring') return;
     loadFeed(); // liked / mine 이 계정마다 다름
+    dispatch({ type: 'EXTRA_POSTS_RESET' }); // 이전 계정 기준의 피드 밖 글도 버린다
 
     if (userId) {
       loadShelf();
@@ -336,6 +365,8 @@ export function AppDataProvider({ children }) {
       },
       /** 프로필의 "내 활동" 에서 좋아요·저장을 취소했을 때 피드에 이미 떠 있는 글의 상태도 맞춘다 */
       patchFeedPost: (id, patch) => dispatch({ type: 'POST_PATCH', id, patch }),
+      /** 피드 밖에서 보여 줄 글을 맡긴다 (화면용 모양, mapQuote 결과). 같은 id 는 새 값으로 바뀐다 */
+      showPostsOutsideFeed: (posts) => dispatch({ type: 'EXTRA_POSTS_SET', posts }),
 
       loadComments: async (postId) => {
         const list = await quotesApi.fetchComments(postId);
@@ -417,7 +448,15 @@ export function AppDataProvider({ children }) {
     [loadFeed, loadShelf, syncShelf]
   );
 
-  const value = useMemo(() => ({ ...state, ...actions }), [state, actions]);
+  const value = useMemo(
+    () => ({
+      ...state,
+      ...actions,
+      /** 글 하나 — 피드에 있으면 피드 글, 없으면 피드 밖에 맡긴 글 (없으면 undefined) */
+      findPost: (id) => state.posts.find((p) => p.id === id) ?? state.extraPosts[id],
+    }),
+    [state, actions]
+  );
 
   return <AppDataContext.Provider value={value}>{children}</AppDataContext.Provider>;
 }

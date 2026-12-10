@@ -106,8 +106,15 @@ public record BookThemeSpec(Background background, Motif motif, Border border, S
         if (themeName.isEmpty()) throw new InvalidThemeException("themeName 없음");
         String mood = cleanText(n.path("mood").asText(""), 60);
 
-        List<String> bg = hexList(n.path("backgroundColors"), 3);
-        if (bg.size() < 2) throw new InvalidThemeException("배경색이 2개보다 적음");
+        List<String> bg = new ArrayList<>(hexList(n.path("backgroundColors"), 3));
+        // 배경색이 하나뿐이거나 없으면 다시 묻지 않고(호출 한도 아끼기) 테두리 · 포인트 색, 그래도 없으면 같은 색을 어둡게 해 채운다
+        if (bg.size() < 2) {
+            for (String c : hexList(n.path("borderColors"), 3)) if (bg.size() < 2 && !bg.contains(c)) bg.add(c);
+            String accentHex = hex(n.path("accentColor").asText(""));
+            if (bg.size() < 2 && accentHex != null && !bg.contains(accentHex)) bg.add(accentHex);
+        }
+        if (bg.isEmpty()) throw new InvalidThemeException("배경색이 없음");
+        if (bg.size() < 2) bg.add(shade(bg.get(0), 0.55));
         int angle = Math.floorMod(n.path("gradientAngle").asInt(135), 360);
 
         String accent = hexOr(n.path("accentColor").asText(""), bg.get(bg.size() - 1));
@@ -194,6 +201,15 @@ public record BookThemeSpec(Background background, Motif motif, Border border, S
         if (s == null) return null;
         var m = HEX.matcher(s.trim());
         return m.matches() ? "#" + m.group(1).toUpperCase(Locale.ROOT) : null;
+    }
+
+    /** 같은 색을 factor 만큼 어둡게 (0~1, 작을수록 어둡다) */
+    static String shade(String hex, double factor) {
+        int rgb = Integer.parseInt(hex.substring(1), 16);
+        int r = (int) Math.round(((rgb >> 16) & 0xFF) * factor);
+        int g = (int) Math.round(((rgb >> 8) & 0xFF) * factor);
+        int b = (int) Math.round((rgb & 0xFF) * factor);
+        return String.format("#%02X%02X%02X", r, g, b);
     }
 
     private static String hexOr(String s, String fallback) {

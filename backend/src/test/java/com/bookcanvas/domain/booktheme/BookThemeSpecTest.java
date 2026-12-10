@@ -51,14 +51,24 @@ class BookThemeSpecTest {
     }
 
     @Test
-    @DisplayName("이름이 없거나 배경색이 2개보다 적거나 JSON 이 아니면 쓸 수 없는 응답")
+    @DisplayName("이름이 없거나 배경색이 하나도 없거나 JSON 이 아니면 쓸 수 없는 응답")
     void rejectsUnusable() {
         assertThatThrownBy(() -> BookThemeSpec.fromAiJson("{\"themeName\":\"\",\"backgroundColors\":[\"#000000\",\"#111111\"]}"))
                 .isInstanceOf(BookThemeSpec.InvalidThemeException.class);
-        assertThatThrownBy(() -> BookThemeSpec.fromAiJson("{\"themeName\":\"밤\",\"backgroundColors\":[\"#000000\"]}"))
+        assertThatThrownBy(() -> BookThemeSpec.fromAiJson("{\"themeName\":\"밤\",\"backgroundColors\":[\"blue\"]}"))
                 .isInstanceOf(BookThemeSpec.InvalidThemeException.class);
         assertThatThrownBy(() -> BookThemeSpec.fromAiJson("배너는 파란색이에요"))
                 .isInstanceOf(BookThemeSpec.InvalidThemeException.class);
+    }
+
+    @Test
+    @DisplayName("배경색이 하나뿐이면 다시 묻지 않고 테두리 색, 없으면 같은 색을 어둡게 해 두 번째 색을 채운다")
+    void fillsMissingBackgroundColor() {
+        var withBorder = BookThemeSpec.fromAiJson(
+                "{\"themeName\":\"밤\",\"backgroundColors\":[\"#203040\"],\"borderColors\":[\"#E8C766\"]}").spec();
+        assertThat(withBorder.background().colors()).containsExactly("#203040", "#E8C766");
+        var alone = BookThemeSpec.fromAiJson("{\"themeName\":\"밤\",\"backgroundColors\":[\"#C08040\"]}").spec();
+        assertThat(alone.background().colors()).containsExactly("#C08040", "#6A4623");
     }
 
     @Test

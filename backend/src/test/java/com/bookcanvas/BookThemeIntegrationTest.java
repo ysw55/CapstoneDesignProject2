@@ -5,6 +5,7 @@ import com.bookcanvas.domain.book.repository.BookRepository;
 import com.bookcanvas.domain.booktheme.BookProfileTheme;
 import com.bookcanvas.domain.booktheme.BookProfileThemeRepository;
 import com.bookcanvas.domain.booktheme.BookThemeGenerator;
+import com.bookcanvas.domain.booktheme.BookThemePurchaseRepository;
 import com.bookcanvas.domain.booktheme.BookThemeService;
 import com.bookcanvas.global.ai.GeminiClient;
 import com.bookcanvas.global.ai.GeminiQuotaExceededException;
@@ -16,6 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.bookcanvas.domain.book.service.BookCompletionService;
+import com.bookcanvas.domain.shop.ShopService;
+import com.bookcanvas.domain.user.entity.User;
+import com.bookcanvas.domain.user.repository.UserRepository;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -80,6 +85,8 @@ class BookThemeIntegrationTest {
     @Autowired BookThemeGenerator bookThemeGenerator;
     @Autowired BookProfileThemeRepository themeRepository;
     @Autowired BookRepository bookRepository;
+    @Autowired BookThemePurchaseRepository purchaseRepository;
+    @Autowired UserRepository userRepository;
     @MockBean GeminiClient geminiClient;
 
     @BeforeEach
@@ -130,6 +137,26 @@ class BookThemeIntegrationTest {
                 .andExpect(status().isCreated()));
     }
 
+    /** 상점에서 완독 책 테마를 산다 */
+    private ResultActions purchase(String token, long completionId) throws Exception {
+        return call(HttpMethod.POST, "/api/shop/books/" + completionId + "/purchase", null, token);
+    }
+
+    /** 좋아요 등으로 포인트를 더 모은 상태를 만든다 */
+    private void givePoints(String token, int point) throws Exception {
+        String email = json(call(HttpMethod.GET, "/api/auth/me", null, token)).get("email").asText();
+        User user = userRepository.findByEmail(email).orElseThrow();
+        user.addRewardPoint(point);
+        userRepository.save(user);
+    }
+
+    /** 완독 인증(+50P)에 모자란 포인트를 채워 그 책 테마를 100P 로 사고, 받은 테마를 돌려준다 */
+    private JsonNode buy(String token, String title) throws Exception {
+        long completionId = certify(token, title).get("completionId").asLong();
+        givePoints(token, ShopService.BOOK_THEME_PRICE - BookCompletionService.COMPLETION_REWARD_POINT);
+        return json(purchase(token, completionId).andExpect(status().isOk())).get("theme");
+    }
+
     private ResultActions applyTheme(String token, Long themeId, String frame) throws Exception {
         Map<String, Object> body = new HashMap<>();
         body.put("bookThemeId", themeId);
@@ -140,53 +167,57 @@ class BookThemeIntegrationTest {
     // ── 테스트 ──
 
     @Test
-    @DisplayName("처음 완독한 사람 때 AI 로 한 번 만들고, 같은 책을 완독한 다른 사람에게는 AI 없이 그대로 해금")
+    @DisplayName("처음 산 사람 때 AI 로 한 번 만들고, 같은 책을 산 다른 사람에게는 AI 없이 그대로 준다")
     void createdOnceAndShared() throws Exception {
-        JsonNode first = certify(signup(), "공유 테마 책");
-        JsonNode theme = first.get("unlockedTheme");
+        JsonNode theme = buy(signup(), "공유 테마 책");
         assertThat(theme.get("themeName").asText()).isEqualTo("코스모스");
         assertThat(theme.get("aiGenerated").asBoolean()).isTrue();
         assertThat(theme.at("/spec/background/colors").size()).isEqualTo(3);
         assertThat(theme.at("/spec/textColor").asText()).isEqualTo("#FFFFFF");
 
-        JsonNode second = certify(signup(), "공유 테마 책");
-        assertThat(second.at("/unlockedTheme/themeId").asLong()).isEqualTo(theme.get("themeId").asLong());
+        JsonNode second = buy(signup(), "공유 테마 책");
+        assertThat(second.get("themeId").asLong()).isEqualTo(theme.get("themeId").asLong());
         verifyAiCalls(1);
     }
 
     @Test
-    @DisplayName("AI 가 실패해도 완독 인증은 성공(+100P)하고 기본 테마가 열리며, 같은 책 재인증 때 AI 테마로 바뀐다")
-    void aiFailureDoesNotBreakCertification() throws Exception {
+    @DisplayName("AI 가 실패해도 구매는 성공하고 기본 테마가 열리며, 다른 사람이 같은 책을 살 때 AI 테마로 바뀐다")
+    void aiFailureDoesNotBreakPurchase() throws Exception {
         aiFails();
-        JsonNode res = certify(signup(), "실패해도 괜찮은 책");
-        assertThat(res.at("/reward/earnedPoint").asInt()).isEqualTo(100);
-        assertThat(res.at("/unlockedTheme/aiGenerated").asBoolean()).isFalse();
-        long themeId = res.at("/unlockedTheme/themeId").asLong();
+        String token = signup();
+        JsonNode res = certify(token, "실패해도 괜찮은 책");
+        assertThat(res.at("/reward/earnedPoint").asInt()).isEqualTo(50);
+        givePoints(token, 50);
+        JsonNode bought = json(purchase(token, res.get("completionId").asLong()).andExpect(status().isOk()));
+        assertThat(bought.at("/user/rewardPoint").asInt()).isZero();
+        assertThat(bought.at("/theme/aiGenerated").asBoolean()).isFalse();
+        long themeId = bought.at("/theme/themeId").asLong();
 
         aiReturns("은하수");
-        JsonNode again = certify(signup(), "실패해도 괜찮은 책");
-        assertThat(again.at("/unlockedTheme/themeId").asLong()).isEqualTo(themeId);
-        assertThat(again.at("/unlockedTheme/aiGenerated").asBoolean()).isTrue();
-        assertThat(again.at("/unlockedTheme/themeName").asText()).isEqualTo("은하수");
+        JsonNode again = buy(signup(), "실패해도 괜찮은 책");
+        assertThat(again.get("themeId").asLong()).isEqualTo(themeId);
+        assertThat(again.get("aiGenerated").asBoolean()).isTrue();
+        assertThat(again.get("themeName").asText()).isEqualTo("은하수");
     }
 
     @Test
     @DisplayName("AI 키가 없으면 AI 를 부르지 않고 기본 테마, 백그라운드 재시도도 하지 않는다")
     void noKey() throws Exception {
         given(geminiClient.isAvailable()).willReturn(false);
-        JsonNode res = certify(signup(), "키 없는 날의 책");
-        assertThat(res.at("/unlockedTheme/aiGenerated").asBoolean()).isFalse();
-        assertThat(res.at("/unlockedTheme/themeName").asText()).isNotBlank();
+        JsonNode res = buy(signup(), "키 없는 날의 책");
+        assertThat(res.get("aiGenerated").asBoolean()).isFalse();
+        assertThat(res.get("themeName").asText()).isNotBlank();
         assertThat(bookThemeService.upgradeOne()).isFalse();
         verifyAiCalls(0);
     }
 
     @Test
-    @DisplayName("목록 · 적용: 내 완독 책 테마만 적용되고 /me 에 보이며, 남의 책 테마 403 · 테두리와 함께 400 · 없는 id 404")
+    @DisplayName("목록 · 적용: 내가 산 책 테마만 보이고 적용되며 /me 에 보이고, 남의 테마 403 · 테두리와 함께 400 · 없는 id 404")
     void listAndApply() throws Exception {
         String me = signup();
-        certify(me, "내가 읽은 책 하나");
-        certify(me, "내가 읽은 책 둘");
+        buy(me, "내가 읽은 책 하나");
+        buy(me, "내가 읽은 책 둘");
+        certify(me, "아직 안 산 책"); // 인증만 한 책은 목록에 없다
         JsonNode themes = json(call(HttpMethod.GET, "/api/books/completions/themes", null, me).andExpect(status().isOk()));
         assertThat(themes).hasSize(2);
         assertThat(themes.get(0).get("bookTitle").asText()).isEqualTo("내가 읽은 책 둘"); // 최근 인증 순
@@ -198,12 +229,12 @@ class BookThemeIntegrationTest {
                 .andExpect(jsonPath("$.bookTheme.spec.border.style").value("GRADIENT"));
 
         String other = signup();
-        certify(other, "남이 읽은 책");
+        buy(other, "남이 읽은 책");
         long others = json(call(HttpMethod.GET, "/api/books/completions/themes", null, other)).get(0).get("themeId").asLong();
         applyTheme(me, others, null).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("BOOK_THEME_LOCKED"));
         applyTheme(me, 999_999L, null).andExpect(status().isNotFound());
 
-        call(HttpMethod.POST, "/api/shop/items/DEMIAN/purchase", null, me).andExpect(status().isOk()); // 0P 테두리
+        call(HttpMethod.POST, "/api/shop/items/DEMIAN/purchase", null, me).andExpect(status().isOk()); // 0P 테두리 (예전 상품 API)
         applyTheme(me, mine, "DEMIAN").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("BOOK_THEME_WITH_FRAME"));
 
@@ -214,7 +245,7 @@ class BookThemeIntegrationTest {
     @DisplayName("백그라운드 재시도: 기본 테마를 AI 테마로 바꾸고, 계속 실패하면 3번까지만 시도")
     void upgradeOne() throws Exception {
         given(geminiClient.isAvailable()).willReturn(false);
-        long themeId = certify(signup(), "나중에 바뀔 책").at("/unlockedTheme/themeId").asLong();
+        long themeId = buy(signup(), "나중에 바뀔 책").at("/themeId").asLong();
         // 다른 테스트가 남긴 기본 테마가 먼저 뽑힐 수 있으므로, 이 책이 바뀔 때까지 돌린다
         given(geminiClient.isAvailable()).willReturn(true);
         aiReturns("새벽 숲");
@@ -226,7 +257,7 @@ class BookThemeIntegrationTest {
         assertThat(upgraded.getThemeName()).isEqualTo("새벽 숲");
 
         given(geminiClient.isAvailable()).willReturn(false);
-        long failing = certify(signup(), "끝내 AI 가 안 되는 책").at("/unlockedTheme/themeId").asLong();
+        long failing = buy(signup(), "끝내 AI 가 안 되는 책").at("/themeId").asLong();
         given(geminiClient.isAvailable()).willReturn(true);
         aiFails();
         for (int i = 0; i < 30; i++) bookThemeService.upgradeOne();
@@ -239,7 +270,7 @@ class BookThemeIntegrationTest {
     @DisplayName("AI 가 실패하면 백그라운드 재시도는 잠시 쉬고(시도 횟수를 아낌), 성공하면 다시 바로 돈다")
     void upgradeBacksOffAfterFailure() throws Exception {
         given(geminiClient.isAvailable()).willReturn(false);
-        certify(signup(), "쉬어 가는 책");
+        buy(signup(), "쉬어 가는 책");
         given(geminiClient.isAvailable()).willReturn(true);
         aiFails();
         ReflectionTestUtils.setField(bookThemeService, "failureBackoffMs", 60_000L);
@@ -261,14 +292,12 @@ class BookThemeIntegrationTest {
     }
 
     @Test
-    @DisplayName("호출 한도 초과(429)는 시도 횟수로 세지 않고 한동안 멈춘다 — 인증은 그대로 성공")
+    @DisplayName("호출 한도 초과(429)는 시도 횟수로 세지 않고 한동안 멈춘다 — 구매는 그대로 성공")
     void quotaExceededPausesWithoutCountingAttempt() throws Exception {
         willThrow(new GeminiQuotaExceededException("gemini-3.5-flash"))
                 .given(geminiClient).generateJson(anyString(), anyBoolean(), anyString(), anyString(), any(), any(), anyDouble(), anyInt());
         try {
-            JsonNode res = certify(signup(), "한도 넘은 날의 책");
-            assertThat(res.at("/reward/earnedPoint").asInt()).isEqualTo(100);
-            long themeId = res.at("/unlockedTheme/themeId").asLong();
+            long themeId = buy(signup(), "한도 넘은 날의 책").get("themeId").asLong();
             assertThat(themeRepository.findById(themeId).orElseThrow().getAiAttempts()).isZero();
             assertThat(bookThemeService.upgradeOne()).isFalse(); // 쉬는 중
             verifyAiCalls(1);
@@ -288,7 +317,7 @@ class BookThemeIntegrationTest {
             given(geminiClient.generateImage(anyString(), anyString(), any(), anyString()))
                     .willReturn(new GeminiClient.InlineImage("image/png", png.toByteArray()));
 
-            JsonNode theme = certify(signup(), "그림이 있는 책").get("unlockedTheme");
+            JsonNode theme = buy(signup(), "그림이 있는 책");
             String url = theme.get("bannerImageUrl").asText();
             assertThat(url).startsWith("/api/book-themes/" + theme.get("themeId").asLong() + "/banner?v=");
 
@@ -300,7 +329,7 @@ class BookThemeIntegrationTest {
             // 그림 모델 한도 초과: 테마는 그대로, 그림 없이 (표지로 보여 줌)
             willThrow(new GeminiQuotaExceededException("gemini-2.5-flash-image"))
                     .given(geminiClient).generateImage(anyString(), anyString(), any(), anyString());
-            JsonNode noArt = certify(signup(), "그림이 없는 책").get("unlockedTheme");
+            JsonNode noArt = buy(signup(), "그림이 없는 책");
             assertThat(noArt.get("aiGenerated").asBoolean()).isTrue();
             assertThat(noArt.get("bannerImageUrl").isNull()).isTrue();
         } finally {
@@ -326,7 +355,7 @@ class BookThemeIntegrationTest {
         for (int i = 0; i < 4; i++) {
             results.add(pool.submit(() -> {
                 start.await();
-                return bookThemeService.unlockAfterCompletion(book.getId()).orElseThrow().themeId();
+                return bookThemeService.unlockForPurchase(book.getId()).orElseThrow().themeId();
             }));
         }
         start.countDown();
@@ -336,5 +365,112 @@ class BookThemeIntegrationTest {
 
         assertThat(ids).containsOnly(ids.get(0));
         assertThat(calls.get()).isEqualTo(1);
+    }
+
+    // ── 상점 ──
+
+    @Test
+    @DisplayName("완독 인증만으로는 AI 를 부르지 않고 테마도 열리지 않으며, 상점에 미구매 상품으로 올라간다")
+    void certifyOnlyListsInShop() throws Exception {
+        String me = signup();
+        call(HttpMethod.GET, "/api/shop", null, me).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+        JsonNode res = certify(me, "상점에 오를 책");
+        assertThat(res.has("unlockedTheme")).isFalse();
+        certify(me, "상점에 오를 두 번째 책");
+        verifyAiCalls(0);
+
+        JsonNode items = json(call(HttpMethod.GET, "/api/shop", null, me).andExpect(status().isOk()));
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("bookTitle").asText()).isEqualTo("상점에 오를 두 번째 책"); // 최근 인증 순
+        assertThat(items.get(1).get("bookCompletionId").asLong()).isEqualTo(res.get("completionId").asLong());
+        assertThat(items.get(0).get("price").asInt()).isEqualTo(100);
+        assertThat(items.get(0).get("purchased").asBoolean()).isFalse();
+        assertThat(items.get(0).get("themeReady").asBoolean()).isFalse();
+        assertThat(json(call(HttpMethod.GET, "/api/books/completions/themes", null, me))).isEmpty();
+        call(HttpMethod.GET, "/api/shop", null, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("구매: 100P 차감 · 보유 표시 · 다시 사면 409, 남의 책 404 · 인증 전 책 400 · 포인트 부족 400 (포인트 그대로)")
+    void purchaseRules() throws Exception {
+        String me = signup();
+        long first = certify(me, "살 책 하나").get("completionId").asLong();
+        long second = certify(me, "살 책 둘").get("completionId").asLong(); // 100P
+        givePoints(me, 100); // 받은 좋아요 등으로 200P
+
+        JsonNode bought = json(purchase(me, first).andExpect(status().isOk()));
+        assertThat(bought.at("/user/rewardPoint").asInt()).isEqualTo(100);
+        assertThat(bought.at("/theme/bookTitle").asText()).isEqualTo("살 책 하나");
+        assertThat(bought.at("/theme/aiGenerated").asBoolean()).isTrue();
+        purchase(me, first).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("BOOK_THEME_ALREADY_PURCHASED"));
+
+        JsonNode items = json(call(HttpMethod.GET, "/api/shop", null, me));
+        assertThat(items.get(1).get("purchased").asBoolean()).isTrue();
+        assertThat(items.get(1).get("themeReady").asBoolean()).isTrue();
+        assertThat(items.get(0).get("purchased").asBoolean()).isFalse();
+
+        String other = signup();
+        purchase(other, second).andExpect(status().isNotFound());
+
+        // 책장에만 꽂은(인증 전) 책
+        long shelfOnly = json(call(HttpMethod.POST, "/api/books/completions",
+                Map.of("title", "아직 읽는 책", "author", "테스트 작가", "completedAt", "2026-10-01", "coverColor", "#212529"), me)
+                .andExpect(status().isCreated())).get("completionId").asLong();
+        purchase(me, shelfOnly).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BOOK_THEME_NOT_CERTIFIED"));
+
+        // 남은 100P 를 테두리에 쓰면 두 번째 책은 살 수 없다
+        call(HttpMethod.POST, "/api/shop/items/GOLD_RING/purchase", null, me).andExpect(status().isOk());
+        purchase(me, second).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_ENOUGH_POINT"));
+        call(HttpMethod.GET, "/api/auth/me", null, me).andExpect(jsonPath("$.rewardPoint").value(0));
+        assertThat(json(call(HttpMethod.GET, "/api/books/completions/themes", null, me))).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("다른 사람이 먼저 산 책은 상점에 '준비됨'으로 보이고, 사면 AI 없이 같은 테마를 바로 받는다")
+    void sharedThemeIsReadyInShop() throws Exception {
+        long themeId = buy(signup(), "먼저 산 사람의 책").get("themeId").asLong();
+        verifyAiCalls(1);
+
+        String me = signup();
+        long completionId = certify(me, "먼저 산 사람의 책").get("completionId").asLong();
+        givePoints(me, 50);
+        assertThat(json(call(HttpMethod.GET, "/api/shop", null, me)).get(0).get("themeReady").asBoolean()).isTrue();
+        JsonNode theme = json(purchase(me, completionId).andExpect(status().isOk())).get("theme");
+        assertThat(theme.get("themeId").asLong()).isEqualTo(themeId);
+        assertThat(theme.get("generating").asBoolean()).isFalse();
+        verifyAiCalls(1);
+    }
+
+    @Test
+    @DisplayName("백그라운드 AI 는 아무도 사지 않은 책의 기본 테마를 건드리지 않는다")
+    void upgradeSkipsUnpurchased() throws Exception {
+        String me = signup();
+        certify(me, "아무도 안 산 책");
+        Book book = bookRepository.findAll().stream().filter(b -> b.getTitle().equals("아무도 안 산 책")).findFirst().orElseThrow();
+        given(geminiClient.isAvailable()).willReturn(false);
+        long themeId = bookThemeService.unlockForPurchase(book.getId()).orElseThrow().themeId(); // 구매 기록 없이 테마만
+        given(geminiClient.isAvailable()).willReturn(true);
+        for (int i = 0; i < 30; i++) bookThemeService.upgradeOne();
+        BookProfileTheme untouched = themeRepository.findById(themeId).orElseThrow();
+        assertThat(untouched.isAiGenerated()).isFalse();
+        assertThat(untouched.getAiAttempts()).isZero();
+    }
+
+    @Test
+    @DisplayName("상점 개편 전 데이터: AI 테마가 있던 완독 책은 0P 구매 기록으로 옮겨 계속 쓰고, 한 번만 옮긴다")
+    void legacyThemesBecomePurchases() throws Exception {
+        String me = signup();
+        certify(me, "개편 전에 읽은 책");
+        Book book = bookRepository.findAll().stream().filter(b -> b.getTitle().equals("개편 전에 읽은 책")).findFirst().orElseThrow();
+        bookThemeService.unlockForPurchase(book.getId()); // 예전처럼 인증과 함께 AI 테마가 만들어져 있던 상태
+        purchaseRepository.deleteAll(); // 상점 개편 직전: 구매 기록이 하나도 없음
+
+        assertThat(bookThemeService.grantLegacyPurchases()).isPositive();
+        JsonNode themes = json(call(HttpMethod.GET, "/api/books/completions/themes", null, me));
+        assertThat(themes).hasSize(1);
+        assertThat(themes.get(0).get("bookTitle").asText()).isEqualTo("개편 전에 읽은 책");
+        assertThat(json(call(HttpMethod.GET, "/api/shop", null, me)).get(0).get("purchased").asBoolean()).isTrue();
+        assertThat(bookThemeService.grantLegacyPurchases()).isZero(); // 두 번째부터는 건너뜀
     }
 }

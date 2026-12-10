@@ -130,6 +130,16 @@ export function AuthProvider({ children }) {
     []
   );
 
+  /** 상점에서 완독 책 표지 테마 구매 — 줄어든 포인트를 반영하고 { user, theme } 를 돌려준다 */
+  const purchaseBookTheme = useCallback(
+    (bookCompletionId) =>
+      shopApi.purchaseBookTheme(bookCompletionId).then((res) => {
+        setUser(res.user);
+        return res;
+      }),
+    []
+  );
+
   /** 상점 상품 구매 — 서버 응답으로 포인트·보유 목록 갱신 */
   const purchaseItem = useCallback(
     (code) =>
@@ -165,11 +175,12 @@ export function AuthProvider({ children }) {
       refreshUser,
       updateSettings,
       purchaseItem,
+      purchaseBookTheme,
       loginSheet,
       openLogin,
       closeLogin,
     }),
-    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, updateSettings, purchaseItem, loginSheet, openLogin, closeLogin]
+    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, updateSettings, purchaseItem, purchaseBookTheme, loginSheet, openLogin, closeLogin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

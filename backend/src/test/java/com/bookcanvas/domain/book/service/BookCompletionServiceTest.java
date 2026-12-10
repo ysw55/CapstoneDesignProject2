@@ -82,7 +82,7 @@ class BookCompletionServiceTest {
     }
 
     @Test
-    @DisplayName("완독 인증 성공 시, 표지 색상 스킨과 100 포인트가 지급되고 인증된 상태로 책장에 추가된다")
+    @DisplayName("완독 인증 성공 시, 표지 색상 스킨과 50 포인트가 지급되고 인증된 상태로 책장에 추가된다")
     void certifyCompletion_success() {
         givenUserAndBook(mockBook, Optional.empty());
         givenSaveSucceeds();
@@ -95,7 +95,7 @@ class BookCompletionServiceTest {
         assertThat(result.reward().profileBackgroundColor()).isEqualTo("#A95BCD");
         assertThat(result.reward().profileBorderColor()).isEqualTo("#6B1E9F");
         assertThat(result.reward().earnedPoint()).isEqualTo(BookCompletionService.COMPLETION_REWARD_POINT);
-        assertThat(mockUser.getRewardPoint()).isEqualTo(100);
+        assertThat(mockUser.getRewardPoint()).isEqualTo(BookCompletionService.COMPLETION_REWARD_POINT);
 
         ArgumentCaptor<BookCompletion> captor = ArgumentCaptor.forClass(BookCompletion.class);
         then(bookCompletionRepository).should().saveAndFlush(captor.capture());
@@ -227,7 +227,7 @@ class BookCompletionServiceTest {
 
         assertThat(result.reward().profileBackgroundColor()).isEqualTo(BookCompletionService.DEFAULT_BACKGROUND_COLOR);
         assertThat(result.reward().profileBorderColor()).isEqualTo(BookCompletionService.DEFAULT_BORDER_COLOR);
-        assertThat(mockUser.getRewardPoint()).isEqualTo(100);
+        assertThat(mockUser.getRewardPoint()).isEqualTo(BookCompletionService.COMPLETION_REWARD_POINT);
     }
 
     @Test

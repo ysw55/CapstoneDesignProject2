@@ -204,4 +204,14 @@ public class User {
         }
         this.rewardPoint += point;
     }
+
+    /**
+     * 받았던 포인트 회수 (예: 좋아요 취소) — 이미 써 버렸으면 0 아래로는 내려가지 않는다
+     */
+    public void revokeRewardPoint(int point) {
+        if (point < 0) {
+            throw new IllegalArgumentException("회수 포인트는 0 이상이어야 합니다.");
+        }
+        this.rewardPoint = Math.max(0, this.rewardPoint - point);
+    }
 }

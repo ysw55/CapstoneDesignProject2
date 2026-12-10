@@ -38,7 +38,8 @@ public class SecurityConfig {
     private static final String[] PUBLIC_POST = {"/api/auth/signup", "/api/auth/login", "/api/auth/demo-login"};
     /** 피드·댓글 읽기는 비로그인도 가능 (토큰이 있으면 liked/mine 계산에 사용) */
     private static final String[] PUBLIC_GET = {"/api/quotes", "/api/quotes/*/comments", "/api/rankings/**", "/api/quotes/*",
-            "/api/book-themes/*/banner"}; // 책 완독 테마 배너 그림 (<img> 로 불러서 토큰 없음)
+            "/api/book-themes/*/banner", // 책 완독 테마 배너 그림 (<img> 로 불러서 토큰 없음)
+            "/api/users/*/profile", "/api/users/*/books", "/api/users/*/quotes"}; // 다른 사람 프로필 (피드처럼 비로그인도)
 
     private final JwtTokenProvider jwtTokenProvider;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
@@ -58,6 +59,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll() // CORS preflight
                         .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
+                        // '/api/quotes/*'(글 하나)는 공개지만 '/api/quotes/me'(내가 올린 글)는 로그인 필요
+                        .requestMatchers(HttpMethod.GET, "/api/quotes/me").authenticated()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

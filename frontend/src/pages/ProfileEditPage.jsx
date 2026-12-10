@@ -180,7 +180,7 @@ export default function ProfileEditPage() {
               </RetryLink>
             </Empty>
           ) : themes.length === 0 ? (
-            <Empty>책을 완독 인증하면 책 표지 감성의 프로필 테마가 열려요.</Empty>
+            <Empty>상점에서 완독한 책의 표지 프로필 테마를 구매해 보세요.</Empty>
           ) : (
             <>
               <ThemeGrid role="radiogroup" aria-label="책 완독 테마">

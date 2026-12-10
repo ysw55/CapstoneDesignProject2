@@ -2,10 +2,12 @@ package com.bookcanvas;
 
 import com.bookcanvas.domain.book.entity.BookCompletion;
 import com.bookcanvas.domain.book.repository.BookCompletionRepository;
+import com.bookcanvas.domain.book.service.BookCompletionService;
 import com.bookcanvas.domain.booktheme.BookProfileThemeRepository;
 import com.bookcanvas.domain.quote.repository.QuoteCommentRepository;
 import com.bookcanvas.domain.quote.repository.QuoteLikeRepository;
 import com.bookcanvas.domain.quote.repository.QuoteRepository;
+import com.bookcanvas.domain.quote.service.QuoteService;
 import com.bookcanvas.domain.shop.ShopItem;
 import com.bookcanvas.domain.user.entity.User;
 import com.bookcanvas.domain.user.repository.UserRepository;
@@ -107,7 +109,7 @@ class ReaderSeedIntegrationTest {
     }
 
     @Test
-    @DisplayName("책장 5~10권, 완독 인증 2~3권(독후감 200자 이상 · 100P), 포인트 = 인증 보상 - 상점 구매, 프로필 스킨 적용")
+    @DisplayName("책장 5~10권, 완독 인증 2~3권(독후감 200자 이상 · 50P), 포인트 = 인증 보상 + 받은 좋아요 - 상점 구매, 프로필 스킨 적용")
     void shelvesAndCertifications() {
         for (String email : ACCOUNTS.keySet()) {
             User user = userRepository.findByEmail(email).orElseThrow();
@@ -122,11 +124,17 @@ class ReaderSeedIntegrationTest {
             });
             assertThat(certified).allSatisfy(c -> {
                 assertThat(c.getReviewText().trim()).as(email + " 독후감").hasSizeGreaterThanOrEqualTo(200);
-                assertThat(c.getEarnedPoint()).isEqualTo(100);
+                assertThat(c.getEarnedPoint()).isEqualTo(BookCompletionService.COMPLETION_REWARD_POINT);
             });
 
             int spent = user.getOwnedItemList().stream().mapToInt(code -> ShopItem.fromCode(code).orElseThrow().price()).sum();
-            assertThat(user.getRewardPoint()).as(email + " 포인트").isEqualTo(100 * certified.size() - spent);
+            long likesReceived = quoteLikeRepository.findAll().stream()
+                    .filter(l -> l.getQuote().getUser().getId().equals(user.getId()) && !l.getUser().getId().equals(user.getId()))
+                    .count();
+            assertThat(likesReceived).as(email + " 받은 좋아요").isPositive();
+            assertThat(user.getRewardPoint()).as(email + " 포인트")
+                    .isEqualTo(BookCompletionService.COMPLETION_REWARD_POINT * certified.size()
+                            + (int) likesReceived * QuoteService.LIKE_REWARD_POINT - spent);
             // 꾸미지 않은 사람도 완독 인증 보상으로 기본 스킨을 받는다
             assertThat(user.getProfileBorderColor()).isNotNull();
             if (user.getProfileFrame() != null) {
@@ -160,7 +168,7 @@ class ReaderSeedIntegrationTest {
     }
 
     @Test
-    @DisplayName("시드 회원도 완독 인증한 책마다 책 완독 테마가 열려 있고, 같은 책은 테마 하나를 함께 쓴다")
+    @DisplayName("시드 회원의 완독 인증한 책은 상점에 미구매 상품으로 오르고, 아무도 사지 않은 책 테마는 미리 만들지 않는다")
     void bookThemes() throws Exception {
         for (String email : ACCOUNTS.keySet()) {
             User user = userRepository.findByEmail(email).orElseThrow();
@@ -170,18 +178,20 @@ class ReaderSeedIntegrationTest {
                             .content(objectMapper.writeValueAsString(Map.of("email", email, "password", PASSWORD))))
                     .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
             String token = objectMapper.readTree(body).get("accessToken").asText();
-            JsonNode themes = objectMapper.readTree(mockMvc.perform(get("/api/books/completions/themes")
+            JsonNode items = objectMapper.readTree(mockMvc.perform(get("/api/shop")
                             .header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
-            assertThat(themes).as(email + " 테마 수").hasSize((int) certified);
-            themes.forEach(t -> assertThat(t.at("/spec/background/colors").size()).isGreaterThanOrEqualTo(2));
+            assertThat(items).as(email + " 상점 상품 수").hasSize((int) certified);
+            items.forEach(i -> assertThat(i.get("purchased").asBoolean()).isFalse());
+
+            JsonNode themes = objectMapper.readTree(mockMvc.perform(get("/api/books/completions/themes")
+                            .header("Authorization", "Bearer " + token))
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(themes).as(email + " 산 테마 수").isEmpty();
         }
-        // 책 하나당 테마 하나: 데미안을 인증한 사람이 여럿이어도 테마 행은 하나
-        long demianThemes = bookProfileThemeRepository.findAll().stream()
-                .filter(t -> t.getBookTitle().equals("데미안")).count();
-        assertThat(demianThemes).isEqualTo(1);
-        assertThat(bookProfileThemeRepository.findAll()).extracting(t -> t.getBookKey()).doesNotHaveDuplicates();
+        // 테마는 누군가 살 때 만든다 — 시드만으로는 AI 호출도, 기본 테마 행도 없다
+        assertThat(bookProfileThemeRepository.findAll()).isEmpty();
     }
 
     @Test
@@ -228,5 +238,22 @@ class ReaderSeedIntegrationTest {
         assertThat(ReaderSeedInitializer.completedAt(today, 0, 25)).isEqualTo(today);
         assertThat(ReaderSeedInitializer.completedAt(today, 1, 30)).isEqualTo(LocalDate.of(2026, 2, 28));
         assertThat(ReaderSeedInitializer.completedAt(today, 3, 31)).isEqualTo(LocalDate.of(2025, 12, 31));
+    }
+
+    @Test
+    @DisplayName("시드 회원 글은 작성 시간이 흩어져 있어 피드 최신순에서 한 사람 글이 줄지어 나오지 않는다")
+    void postsAreShuffledInFeed() {
+        List<com.bookcanvas.domain.quote.entity.Quote> seeded = quoteRepository.findAll().stream()
+                .filter(q -> ACCOUNTS.containsKey(q.getUser().getEmail()))
+                .sorted(java.util.Comparator.comparing(com.bookcanvas.domain.quote.entity.Quote::getCreatedAt).reversed())
+                .toList();
+        assertThat(seeded).hasSizeGreaterThanOrEqualTo(20);
+        var times = seeded.stream().map(com.bookcanvas.domain.quote.entity.Quote::getCreatedAt).toList();
+        assertThat(java.time.Duration.between(times.get(times.size() - 1), times.get(0))).isGreaterThan(java.time.Duration.ofHours(1));
+        // 계정 순서대로(A,A,B,B,…)면 같은 사람 글이 바로 이어지는 곳이 10군데 — 섞였으면 훨씬 적다
+        List<String> feedAuthors = seeded.stream().map(q -> q.getUser().getEmail()).toList();
+        long sameNeighbors = java.util.stream.IntStream.range(1, feedAuthors.size())
+                .filter(i -> feedAuthors.get(i).equals(feedAuthors.get(i - 1))).count();
+        assertThat(sameNeighbors).isLessThan(6);
     }
 }

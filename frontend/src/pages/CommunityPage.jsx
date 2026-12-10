@@ -31,7 +31,8 @@ const tagKey = (tag) => `${tag.emoji} ${tag.label}`;
 
 export default function CommunityPage() {
   const navigate = useNavigate();
-  const { posts, feedStatus, feedError, reloadFeed, highlightPostId, deletePost, clearHighlight } = useAppData();
+  const { posts, feedStatus, feedError, reloadFeed, highlightPostId, deletePost, clearHighlight, findPost, showPostsOutsideFeed } =
+    useAppData();
   const { isLoggedIn, openLogin } = useAuth();
   const [activeTag, setActiveTag] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -80,7 +81,9 @@ export default function CommunityPage() {
       return;
     }
     try {
-      setFocusedPost({ post: mapQuote(await fetchQuote(n.targetQuoteId)), comments: wantComments });
+      const post = mapQuote(await fetchQuote(n.targetQuoteId));
+      showPostsOutsideFeed([post]); // 좋아요 · 댓글이 피드 글처럼 바로 반영되도록 맡겨 둔다
+      setFocusedPost({ id: post.id, comments: wantComments });
     } catch (err) {
       showToast(err?.status === 404 ? '삭제된 글이에요.' : err?.message || '글을 불러오지 못했어요.');
     }
@@ -209,9 +212,9 @@ export default function CommunityPage() {
 
       {/* 피드에 없는 글(오래된 글 등)을 알림에서 열었을 때 */}
       <BottomSheet open={Boolean(focusedPost)} onClose={() => setFocusedPost(null)} title="알림 받은 글">
-        {focusedPost && (
+        {focusedPost && findPost(focusedPost.id) && (
           <QuoteCard
-            post={focusedPost.post}
+            post={findPost(focusedPost.id)}
             openCommentsSignal={focusedPost.comments}
             onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
             onDelete={(p) => {

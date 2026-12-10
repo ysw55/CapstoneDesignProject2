@@ -8,6 +8,7 @@ import { coverPlacement, cssGradient, themeArt } from '../bookTheme/themeShapes'
  * 닉네임 첫 글자 아바타. 완독 보상으로 받은 스킨(배경색/테두리색)이 있으면 그 색으로 칠한다.
  * bookTheme(책 완독 테마)이 있으면 테두리 장식 대신 책 표지 그림으로 감싼 링 + 둘레 장식을 두르고,
  * 사진이 없으면 아바타 안쪽(프로필 배경)도 표지 그림(없으면 표지 색 그라데이션)으로 채운다 — 고른 배경색보다 우선.
+ * 테마를 쓸 때는 표지 그림이 온전히 보이도록 닉네임 첫 글자를 그리지 않는다.
  */
 export default function ProfileAvatar({ name = '', background, border, image, frame, bookTheme, size = 44 }) {
   const initial = name.trim().charAt(0).toUpperCase() || '?';
@@ -27,7 +28,7 @@ export default function ProfileAvatar({ name = '', background, border, image, fr
       $themeBorder={themeBorder}
       $light={background ? isLightColor(background) : false}
     >
-      {image ? <Photo src={image} alt="" /> : initial}
+      {image ? <Photo src={image} alt="" /> : themeBorder ? null : initial}
     </Circle>
   );
   if (themeBorder) {
@@ -87,7 +88,7 @@ function frameShadow(frame, theme) {
 }
 
 /**
- * 테마 아바타 안쪽: 표지에서 테두리와 같은 부분을 더 가까이(2배) 확대해 채우고 살짝 어둡게 해 첫 글자가 보이게.
+ * 테마 아바타 안쪽: 표지에서 테두리와 같은 부분을 더 가까이(2배) 확대해 채우고 살짝 어둡게 한다.
  * 표지가 없으면 표지 색 그라데이션. 글자색은 서버가 배경 밝기로 정한 textColor.
  */
 function themeInnerFill(spec, art, size) {

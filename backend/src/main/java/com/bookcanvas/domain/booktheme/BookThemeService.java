@@ -1,6 +1,7 @@
 package com.bookcanvas.domain.booktheme;
 
 import com.bookcanvas.domain.book.entity.Book;
+import com.bookcanvas.domain.book.entity.BookCompletion;
 import com.bookcanvas.domain.book.repository.BookCompletionRepository;
 import com.bookcanvas.domain.book.repository.BookRepository;
 import com.bookcanvas.domain.booktheme.BookThemeGenerator.BookSnapshot;
@@ -11,6 +12,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -39,11 +41,13 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * 책 완독 테마 — 책마다 하나를 만들어 두고, 그 책을 완독 인증한 사람에게 해금한다.
+ * 책 완독 테마 — 책마다 하나를 만들어 두고, 그 책을 완독 인증한 뒤 상점에서 포인트로 산 사람이 쓴다.
  *
  * <ul>
- *   <li><b>1회 생성 · 공유</b>: 테마는 {@link BookKey} 로 찾는다. 있으면 AI 를 부르지 않고 그대로 쓴다.</li>
- *   <li><b>인증은 빠르게</b>: 인증 직후에는 기본 테마를 바로 열고, AI 디자인(표지 분석) · 배너 그림은
+ *   <li><b>사야 열린다</b>: 완독 인증만으로는 테마를 만들지 않는다. 상점에서 사면({@link BookThemePurchase})
+ *       그때 {@link #unlockForPurchase} 로 만들고, 목록 · 적용 · 백그라운드 AI 도 산 책만 다룬다.</li>
+ *   <li><b>1회 생성 · 공유</b>: 테마는 {@link BookKey} 로 찾는다. 다른 사람이 먼저 사서 이미 있으면 AI 를 부르지 않고 그대로 쓴다.</li>
+ *   <li><b>구매는 빠르게</b>: 산 직후에는 기본 테마를 바로 열고, AI 디자인(표지 분석) · 배너 그림은
  *       백그라운드에서 만든다 (수십 초 걸릴 수 있어서). 화면은 {@code generating} 을 보고 잠시 뒤 다시 불러온다.</li>
  *   <li><b>중복 생성 방지</b>: 같은 책 키의 작업은 서버 안에서 한 번만 진행하고(나머지는 그 결과를 기다림),
  *       DB unique 제약(uk_book_theme_key)이 여러 서버 사이의 최종 방어선이다.</li>
@@ -67,6 +71,7 @@ public class BookThemeService {
     private static final long QUOTA_PAUSE_MS = 60 * 60 * 1000L;
 
     private final BookProfileThemeRepository themeRepository;
+    private final BookThemePurchaseRepository purchaseRepository;
     private final BookThemeImageRepository imageRepository;
     private final BookCompletionRepository completionRepository;
     private final BookRepository bookRepository;
@@ -79,16 +84,22 @@ public class BookThemeService {
     private final ExecutorService background;
 
     private long failureBackoffMs; // 테스트에서 바꿀 수 있게 final 아님
+    /** true 면 아무도 사지 않은 책의 기본 테마도 미리 AI 테마로 바꿔 둔다 (사면 바로 받도록). 기본은 산 책만 */
+    private boolean upgradeUnpurchased;
     private volatile long pausedUntil;
     private volatile int consecutiveFailures;
     private volatile long imagePausedUntil;
 
-    public BookThemeService(BookProfileThemeRepository themeRepository, BookThemeImageRepository imageRepository,
+    public BookThemeService(BookProfileThemeRepository themeRepository, BookThemePurchaseRepository purchaseRepository,
+                            BookThemeImageRepository imageRepository,
                             BookCompletionRepository completionRepository, BookRepository bookRepository,
                             BookThemeGenerator generator, PlatformTransactionManager transactionManager,
                             @Value("${app.book-theme.failure-backoff-ms:60000}") long failureBackoffMs,
-                            @Value("${app.book-theme.generate-in-background:true}") boolean generateInBackground) {
+                            @Value("${app.book-theme.generate-in-background:true}") boolean generateInBackground,
+                            @Value("${app.book-theme.upgrade-unpurchased:false}") boolean upgradeUnpurchased) {
+        this.upgradeUnpurchased = upgradeUnpurchased;
         this.themeRepository = themeRepository;
+        this.purchaseRepository = purchaseRepository;
         this.imageRepository = imageRepository;
         this.completionRepository = completionRepository;
         this.bookRepository = bookRepository;
@@ -110,12 +121,13 @@ public class BookThemeService {
     }
 
     /**
-     * 완독 인증 직후: 그 책의 테마를 찾거나(없으면 기본 테마로 바로) 만들어 돌려주고,
-     * 아직 AI 테마가 아니면 AI 작업을 시작한다. <b>어떤 경우에도 예외를 던지지 않는다</b>
-     * (인증은 이미 끝났으므로 테마 때문에 실패하면 안 된다). 실패하면 empty.
+     * 상점에서 산 직후: 그 책의 테마를 찾거나(없으면 기본 테마로 바로) 만들어 돌려주고,
+     * 아직 AI 테마가 아니면 AI 작업을 시작한다. 다른 사람이 먼저 사서 AI 테마가 있으면 AI 를 부르지 않는다.
+     * <b>어떤 경우에도 예외를 던지지 않는다</b> (구매는 이미 끝났으므로 테마 때문에 실패하면 안 된다).
+     * 실패하면 empty — 목록을 볼 때 기본 테마가 채워지고 백그라운드 재시도가 AI 테마로 바꾼다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public Optional<BookThemeDto> unlockAfterCompletion(Long bookId) {
+    public Optional<BookThemeDto> unlockForPurchase(Long bookId) {
         try {
             BookSnapshot book = tx.execute(s -> snapshot(bookRepository.findById(bookId)
                     .orElseThrow(() -> new IllegalArgumentException("책이 없어요. bookId=" + bookId))));
@@ -137,21 +149,23 @@ public class BookThemeService {
             background.submit(job);
             return Optional.of(BookThemeDto.from(theme, true));
         } catch (Exception e) {
-            log.warn("[BookTheme] 완독 테마 해금 실패 - bookId={}: {}", bookId, e.getMessage());
+            log.warn("[BookTheme] 산 책 테마 준비 실패 - bookId={}: {}", bookId, e.getMessage());
             return Optional.empty();
         }
     }
 
     /**
-     * 내가 완독 인증한 책들의 테마 (최근 인증 순). 테마가 아직 없는 책(기능 이전에 인증한 책 등)은
+     * 내가 상점에서 산 책 테마 (최근 인증 순). 테마가 아직 없는 책(테마 준비가 실패했던 책 등)은
      * 기본 테마를 바로 만들어 채운다 — AI 는 부르지 않으므로 빠르고, 백그라운드에서 AI 테마로 바뀐다.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<BookThemeDto> getMyThemes(Long userId) {
+        Set<String> purchased = tx.execute(s -> purchaseRepository.findBookKeysByUserId(userId));
+        if (purchased == null || purchased.isEmpty()) return List.of();
         Map<String, BookSnapshot> books = new LinkedHashMap<>();
         tx.execute(s -> completionRepository.findCertifiedWithBookByUserId(userId)).forEach(c -> {
             BookSnapshot b = snapshot(c.getBook());
-            books.putIfAbsent(b.bookKey(), b);
+            if (purchased.contains(b.bookKey())) books.putIfAbsent(b.bookKey(), b);
         });
         if (books.isEmpty()) return List.of();
 
@@ -172,7 +186,7 @@ public class BookThemeService {
     }
 
     /**
-     * 프로필에 적용할 수 있는 테마인지 확인해 돌려준다 — 그 책을 실제로 완독 인증한 사람만 쓸 수 있다.
+     * 프로필에 적용할 수 있는 테마인지 확인해 돌려준다 — 그 책 테마를 상점에서 산 사람만 쓸 수 있다.
      * (부르는 쪽 트랜잭션 안에서 실행)
      *
      * @throws BusinessException BOOK_THEME_NOT_FOUND, BOOK_THEME_LOCKED
@@ -180,9 +194,7 @@ public class BookThemeService {
     public BookProfileTheme getUsableTheme(Long userId, Long themeId) {
         BookProfileTheme theme = themeRepository.findById(themeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.BOOK_THEME_NOT_FOUND));
-        boolean certified = completionRepository.findCertifiedWithBookByUserId(userId).stream()
-                .anyMatch(c -> BookKey.of(c.getBook()).equals(theme.getBookKey()));
-        if (!certified) {
+        if (!purchaseRepository.existsByUserIdAndBookKey(userId, theme.getBookKey())) {
             throw new BusinessException(ErrorCode.BOOK_THEME_LOCKED);
         }
         return theme;
@@ -198,9 +210,10 @@ public class BookThemeService {
         long now = System.currentTimeMillis();
         if (now < pausedUntil) return false;
 
-        Optional<BookProfileTheme> candidate = tx.execute(s ->
-                themeRepository.findFirstByAiGeneratedFalseAndAiAttemptsLessThanOrderByAiAttemptsAscIdAsc(MAX_AI_ATTEMPTS));
-        if (candidate != null && candidate.isPresent()) {
+        Optional<BookProfileTheme> candidate = first(tx.execute(s -> upgradeUnpurchased
+                ? themeRepository.findAnyNeedingAi(MAX_AI_ATTEMPTS, PageRequest.of(0, 1))
+                : themeRepository.findPurchasedNeedingAi(MAX_AI_ATTEMPTS, PageRequest.of(0, 1))));
+        if (candidate.isPresent()) {
             BookProfileTheme t = candidate.get();
             BookSnapshot book = snapshotOf(t);
             singleFlight(t.getBookKey(), () -> upgrade(t.getId(), book));
@@ -208,9 +221,9 @@ public class BookThemeService {
         }
 
         if (!generator.imageAvailable() || now < imagePausedUntil) return false;
-        Optional<BookProfileTheme> needsImage = tx.execute(s ->
-                themeRepository.findFirstByAiGeneratedTrueAndBannerImageAtIsNullAndImageAttemptsLessThanOrderByIdAsc(MAX_IMAGE_ATTEMPTS));
-        if (needsImage == null || needsImage.isEmpty()) return false;
+        Optional<BookProfileTheme> needsImage = first(tx.execute(s ->
+                themeRepository.findPurchasedNeedingImage(MAX_IMAGE_ATTEMPTS, PageRequest.of(0, 1))));
+        if (needsImage.isEmpty()) return false;
         BookProfileTheme t = needsImage.get();
         singleFlight(t.getBookKey(), () -> {
             drawBanner(t.getId(), snapshotOf(t), t.getMood());
@@ -220,14 +233,15 @@ public class BookThemeService {
     }
 
     /**
-     * 완독 인증된 책 중 테마가 없는 책에 기본 테마를 채운다 (서버 시작 시 — 기능 이전 데이터 · 시연 데이터용).
+     * 상점에서 산 책 중 테마가 없는 책에 기본 테마를 채운다 (서버 시작 시 — 사자마자 테마 준비가 실패했던 책 등).
+     * 아무도 사지 않은 책은 건드리지 않는다.
      *
      * @return 새로 만든 테마 수
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public int backfillFallbackThemes() {
         Map<String, BookSnapshot> books = new LinkedHashMap<>();
-        tx.execute(s -> completionRepository.findCertifiedBooks()).forEach(b -> {
+        tx.execute(s -> purchaseRepository.findPurchasedBooks()).forEach(b -> {
             BookSnapshot snap = snapshot(b);
             books.putIfAbsent(snap.bookKey(), snap);
         });
@@ -248,7 +262,46 @@ public class BookThemeService {
         return created;
     }
 
+    /**
+     * 상점 개편 전 데이터 옮기기 (한 번만): 이미 쓰고 있던 테마와, AI 테마가 만들어져 있던 완독 책을
+     * 0P 구매 기록으로 남겨 그대로 쓸 수 있게 한다. 구매 기록이 하나라도 있으면 이미 옮긴 것으로 보고 건너뛴다.
+     *
+     * @return 새로 남긴 구매 기록 수
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int grantLegacyPurchases() {
+        Integer granted = tx.execute(s -> {
+            if (purchaseRepository.count() > 0) return 0;
+            List<BookCompletion> certified = completionRepository.findAllCertifiedWithBookAndUser();
+            if (certified.isEmpty()) return 0;
+            Set<String> keys = certified.stream().map(c -> BookKey.of(c.getBook())).collect(Collectors.toSet());
+            Map<String, BookProfileTheme> themes = themeRepository.findByBookKeyIn(keys).stream()
+                    .collect(Collectors.toMap(BookProfileTheme::getBookKey, Function.identity()));
+
+            LocalDateTime now = LocalDateTime.now(KST);
+            Set<String> done = new HashSet<>();
+            int count = 0;
+            for (BookCompletion c : certified) {
+                String key = BookKey.of(c.getBook());
+                BookProfileTheme theme = themes.get(key);
+                BookProfileTheme worn = c.getUser().getProfileBookTheme();
+                boolean wearing = worn != null && key.equals(worn.getBookKey());
+                boolean aiReady = theme != null && theme.isAiGenerated();
+                if (!wearing && !aiReady) continue;
+                if (!done.add(c.getUser().getId() + "|" + key)) continue;
+                purchaseRepository.save(new BookThemePurchase(c.getUser(), c.getBook(), key, 0, now));
+                count++;
+            }
+            return count;
+        });
+        return granted == null ? 0 : granted;
+    }
+
     // =========================================================================
+
+    private static <T> Optional<T> first(List<T> list) {
+        return list == null || list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
+    }
 
     /** AI 디자인이 아직 필요한지 (기본 테마이고 시도 횟수가 남음) */
     private boolean needsAi(BookProfileTheme t) {

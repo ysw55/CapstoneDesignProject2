@@ -63,6 +63,8 @@ app:
     # 기본 테마(AI 실패 · 키 없음 · 시연 데이터)를 백그라운드에서 하나씩 AI 테마로 바꾸기. 무료 호출 한도를 넘지 않게 천천히
     upgrade-enabled: ${BOOK_THEME_UPGRADE_ENABLED:true}
     upgrade-delay-ms: ${BOOK_THEME_UPGRADE_DELAY_MS:10000}
+    # true 면 아무도 사지 않은 완독 책의 기본 테마도 미리 AI 테마로 바꿔 둔다 (기본: 상점에서 산 책만)
+    upgrade-unpurchased: ${BOOK_THEME_UPGRADE_UNPURCHASED:false}
     failure-backoff-ms: ${BOOK_THEME_FAILURE_BACKOFF_MS:60000}   # AI 실패 후 쉬는 시간(실패할수록 두 배, 최대 30분)
     # 표지 분석(배너로 잘라 쓸 그림 위치 · 색 · 제목 글꼴) 모델 — 무료 키로 쓸 수 있다
     model: ${BOOK_THEME_MODEL:gemini-3.5-flash}

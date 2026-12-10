@@ -8,7 +8,7 @@
 |---|---|
 | **커뮤니티** | 인상 깊은 문장 + 상황 태그(💧 위로가 필요할 때 등) 피드, 좋아요 · 댓글, 내 글 수정 · 삭제 |
 | **랭킹** | 이달의 추천 도서, 주간 베스트 문장 *(현재 샘플 데이터)* |
-| **내 책장** | 완독한 책을 서재처럼 진열, **완독 인증**(독후감 200자 이상) 시 ✓ 배지 + 100P + 프로필 스킨 |
+| **내 책장** | 완독한 책을 서재처럼 진열, **완독 인증**(독후감 200자 이상) 시 ✓ 배지 + 50P + 프로필 스킨. 내 글이 받은 좋아요 1개당 1P |
 | **프로필** | 포인트 · 보상 스킨 · 설정(로그인, 비밀번호 변경, 다크 모드, 알림) |
 
 ---
@@ -192,7 +192,7 @@ mvn test        # 백엔드 단위 · 통합 테스트 (H2 사용, MySQL 불필�
 | 버튼 | 로그인되는 계정 | 미리 준비된 데이터 |
 |---|---|---|
 | 카카오 | `moonreader_` | 책장 6권 (완독 인증 3권), 300P, 커뮤니티 글 1개 |
-| Google | `구글독자` | 책장 2권 (완독 인증 1권), 100P |
+| Google | `구글독자` | 책장 2권 (완독 인증 1권), 50P |
 
 > ⚠️ **실제 카카오/구글 OAuth 가 아닙니다.** 발표 시연을 위해 서버에 준비된 고정 계정으로 로그인합니다.
 > 실서비스 배포 시에는 환경 변수 `DEMO_LOGIN_ENABLED=false` 로 꺼야 합니다.
@@ -202,7 +202,7 @@ mvn test        # 백엔드 단위 · 통합 테스트 (H2 사용, MySQL 불필�
 1. 비로그인 상태로 커뮤니티 피드 둘러보기 → 좋아요를 누르면 로그인 안내
 2. **카카오** 로그인 → 내 책장(✓ 배지 3개) · 프로필(300P) 확인
 3. 피드에서 좋아요 · 댓글 → 새로고침해도 유지 (MySQL 저장)
-4. 기록하기 → **완독 인증** → 독후감 200자 미만이면 버튼 비활성, 200자 이상 작성 후 인증 → +100P
+4. 기록하기 → **완독 인증** → 독후감 200자 미만이면 버튼 비활성, 200자 이상 작성 후 인증 → +50P
 5. 로그아웃 → **Google** 로그인 → 다른 계정의 책장으로 바뀌는 것 확인
 6. 이메일 회원가입 → 설정 → **비밀번호 변경**
 
@@ -228,7 +228,7 @@ mvn test        # 백엔드 단위 · 통합 테스트 (H2 사용, MySQL 불필�
 | `hyejin.cat@example.com` | `Test1234!` | 책방고양이 | 힐링 소설 | 7권 (2권) | 노랑 배경 · 단색 링 |
 | `taeyang.page@example.com` | `Test1234!` | 오늘의페이지 | 이것저것 | 10권 (3권) | 빨강 배경 |
 
-- 완독 인증은 실제 API 와 같은 경로로 넣어서 독후감은 모두 200자 이상이고, 인증 1권당 100P 가 쌓인 뒤 상점에서 산 테두리 값만큼 빠져 있습니다.
+- 완독 인증은 실제 API 와 같은 경로로 넣어서 독후감은 모두 200자 이상이고, 인증 1권당 50P 와 서로 누른 좋아요 1개당 1P 가 쌓인 뒤 상점에서 산 테두리 값만큼 빠져 있습니다.
 - 완독 날짜는 이번 달 ~ 4달 전에 퍼져 있고, 데미안 · 불편한 편의점 · 어린 왕자 · 아몬드 등은 여러 계정이 함께 읽어 **랭킹(전체 · 월간 · 추천 수)** 이 채워집니다.
 - 계정마다 커뮤니티 글 2개, 서로 누른 좋아요 · 댓글이 있습니다.
 - 서버를 다시 켜도 중복으로 쌓이지 않습니다(이메일이 이미 있으면 그 계정은 건너뜀). 데이터는 `global/demo/ReaderSeedData.java` 에 있습니다.
@@ -261,21 +261,27 @@ DROP DATABASE bookcanvas;
 | PUT | `/api/books/completions/{id}/shelf` | 책을 다른 책장으로 옮기기 `{ "shelfId": 2 }` | JWT |
 | POST / DELETE | `/api/books/completions/{id}/archive` | 보관함으로 옮기기 · 책장으로 꺼내기 (인증한 책도 가능, 기록·포인트 유지) | JWT |
 | PUT | `/api/books/completions/order` | 책장 순서 저장 `{ "shelfId": 2, "completionIds": [그 책장 책 id를 원하는 순서로] }` | JWT |
-| POST | `/api/books/completion` | 완독 인증 (독후감 200자 이상). 응답 `unlockedTheme` = 이 책의 완독 테마 (없으면 null) | JWT |
-| GET | `/api/books/completions/themes` | 내가 완독 인증한 책들의 프로필 테마 (최근 인증 순, `generating` = AI 가 만드는 중) | JWT |
+| POST | `/api/books/completion` | 완독 인증 (독후감 200자 이상, +50P). 인증한 책이 상점에 테마 상품으로 올라감 | JWT |
+| GET | `/api/books/completions/themes` | 내가 **상점에서 산** 책 완독 테마 (최근 인증 순, `generating` = AI 가 만드는 중) | JWT |
+| GET | `/api/shop` | 상점: 내가 완독 인증한 책마다 표지 테마 상품 (`price`, `purchased`, `themeReady` = 이미 만들어진 테마) | JWT |
+| POST | `/api/shop/books/{bookCompletionId}/purchase` | 표지 테마를 100P 로 구매 → `{ user, theme }`. 처음 사는 책만 AI 생성, 이미 있으면 바로 지급 (남의 책 404 · 인증 전 400 · 이미 삼 409 · 포인트 부족 400) | JWT |
 | GET | `/api/book-themes/{id}/banner` | AI 배너 그림 (JPEG, 테마의 `bannerImageUrl`) | - |
 | PUT | `/api/auth/profile-skin` | 프로필 꾸미기 (`profileBackgroundColor`, `profileImage`, `profileFrame`, `bookThemeId`). 인증 안 한 책 테마 403 `BOOK_THEME_LOCKED`, 테두리 장식과 함께 400 `BOOK_THEME_WITH_FRAME` | JWT |
 | GET | `/api/quotes` | 커뮤니티 피드 | 선택 |
 | POST / PUT / DELETE | `/api/quotes[/{id}]` | 글쓰기 · 수정 · 삭제 | JWT |
 | POST | `/api/quotes/ai-suggestion` | AI 한 줄 작성 (`bookTitle`, `author?`, `tagLabel` → `suggestion`, 저장 안 함). 1분 10회 초과 429, 키 없음 503 | JWT |
 | GET | `/api/quotes/{id}` | 글 하나 (알림에서 열 때, 지워졌으면 404) | 선택 |
-| POST / DELETE | `/api/quotes/{id}/like` | 좋아요 · 취소 | JWT |
+| POST / DELETE | `/api/quotes/{id}/like` | 좋아요 · 취소. 남의 글이면 글쓴이 +1P / 취소하면 -1P | JWT |
 | POST / DELETE | `/api/quotes/{id}/bookmark` | 북마크(저장) · 취소 | JWT |
+| GET | `/api/quotes/me` | 내가 올린 글 (최신순, 비공개 포함, 피드와 같은 모양, `?page=&size=`) | JWT |
 | GET | `/api/quotes/me/liked` · `/api/quotes/me/bookmarked` | 내가 좋아요 · 저장한 문장 (최근에 누른 순, `?page=&size=`) | JWT |
 | GET / POST | `/api/quotes/{id}/comments` | 댓글 조회 · 작성 | 조회는 공개 |
 | POST | `/api/quotes/{id}/report` | 글 신고 (`reason`: SPAM · ABUSE · ADULT · COPYRIGHT · OTHER) — 신고한 글은 내 피드에서 숨김 | JWT |
 | POST / DELETE | `/api/users/{id}/block` | 사용자 차단 · 해제 — 차단한 사람의 글·댓글이 내게 안 보임 | JWT |
 | GET | `/api/users/me/blocks` | 내가 차단한 사용자 | JWT |
+| GET | `/api/users/{userId}/profile` | 다른 사람 프로필 카드 (닉네임 · 스킨 · 책 완독 테마 · 책 수 · 글 수, `mine`). 없음 · 탈퇴 · 서로 차단 404 | 선택 |
+| GET | `/api/users/{userId}/books` | 다른 사람 공개 책장 `{ shelves, books }` (보관함 제외, 읽기 전용) | 선택 |
+| GET | `/api/users/{userId}/quotes` | 다른 사람이 남긴 글 (최신순, 좋아요 · 저장은 보는 사람 기준, `?page=&size=`) | 선택 |
 | GET | `/api/notifications` | 내 알림 최신순 50건 (공지 `SYSTEM` + 내 글의 `LIKE` · `BOOKMARK` · `COMMENT`) | JWT |
 | GET | `/api/notifications/unread-count` | 읽지 않은 알림 수 `{ unreadCount }` | JWT |
 | PUT | `/api/notifications/{id}/read` · `/api/notifications/read-all` | 하나 · 모두 읽음 (남의 알림은 404) | JWT |

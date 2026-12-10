@@ -1,6 +1,7 @@
 package com.bookcanvas.domain.quote.dto;
 
 import com.bookcanvas.domain.quote.entity.Quote;
+import com.bookcanvas.domain.booktheme.BookThemeDto;
 import com.bookcanvas.domain.user.entity.User;
 
 import java.time.LocalDateTime;
@@ -62,10 +63,18 @@ public record QuoteResponse(
         );
     }
 
-    /** 작성자 요약 정보 */
-    public record AuthorInfo(Long userId, String username, String profileBackgroundColor, String profileBorderColor, String profileImage, String profileFrame) {
+    /**
+     * 작성자 요약 정보 (이메일은 내보내지 않는다). username 이 화면에 보이는 닉네임이다.
+     *
+     * @param bookTheme 작성자가 프로필에 적용한 책 완독 테마 (없으면 null) — 피드 아바타 테두리에 쓴다
+     */
+    public record AuthorInfo(Long userId, String username, String profileBackgroundColor, String profileBorderColor,
+                             String profileImage, String profileFrame, BookThemeDto bookTheme) {
         public static AuthorInfo from(User user) {
-            return new AuthorInfo(user.getId(), user.getUsername(), user.getProfileBackgroundColor(), user.getProfileBorderColor(), user.getProfileImage(), user.getProfileFrame());
+            // 테마는 지연 로딩이지만 default_batch_fetch_size 로 한 페이지 작성자들의 테마를 IN 쿼리 한 번에 읽는다
+            BookThemeDto theme = user.getProfileBookTheme() == null ? null : BookThemeDto.from(user.getProfileBookTheme());
+            return new AuthorInfo(user.getId(), user.getUsername(), user.getProfileBackgroundColor(), user.getProfileBorderColor(),
+                    user.getProfileImage(), user.getProfileFrame(), theme);
         }
     }
 

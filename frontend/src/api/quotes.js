@@ -8,10 +8,10 @@ import { apiFetch } from './client';
 /** @returns {Promise<{ content: object[], pageNumber, pageSize, totalElements, totalPages, first, last }>} */
 export const fetchFeed = ({ page = 0, size = 30 } = {}) => apiFetch(`/api/quotes?page=${page}&size=${size}`);
 
-/** @param {{ bookTitle, author, content, tagName }} payload */
 /** 글 하나 (알림에서 열 때) — 지워졌으면 404 QUOTE_NOT_FOUND */
 export const fetchQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}`);
 
+/** @param {{ bookTitle, author, content, tagName }} payload */
 export const createQuote = (payload) => apiFetch('/api/quotes', { method: 'POST', body: payload });
 
 /**
@@ -33,6 +33,12 @@ export const unlikeQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}/like`, 
 /** 북마크(저장) — 같은 요청을 여러 번 보내도 결과가 같다 @returns {Promise<{ quoteId, bookmarked }>} */
 export const bookmarkQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}/bookmark`, { method: 'POST' });
 export const unbookmarkQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}/bookmark`, { method: 'DELETE' });
+
+/**
+ * 내가 올린 글 (JWT 필수) — 프로필의 "내가 올린 글". 최신순, 피드와 같은 모양
+ * @returns {Promise<{ content: object[], totalElements, last, pageNumber, ... }>}
+ */
+export const fetchMyQuotes = ({ page = 0, size = 20 } = {}) => apiFetch(`/api/quotes/me?page=${page}&size=${size}`);
 
 /**
  * 내 활동 (JWT 필수) — 프로필의 "좋아요 · 저장한 문장". 최근에 누른 순

@@ -37,6 +37,7 @@ public class AccountDeletionService {
             "DELETE FROM UserBlock x WHERE x.blocker.id = :userId OR x.blocked.id = :userId",
             "DELETE FROM QuoteTagMap x WHERE x.quote.id IN " + MY_QUOTES,
             "DELETE FROM Quote x WHERE x.user.id = :userId",
+            "DELETE FROM BookThemePurchase x WHERE x.user.id = :userId",
             "DELETE FROM BookCompletion x WHERE x.user.id = :userId",
             "DELETE FROM Bookshelf x WHERE x.user.id = :userId",
             "DELETE FROM User x WHERE x.id = :userId");

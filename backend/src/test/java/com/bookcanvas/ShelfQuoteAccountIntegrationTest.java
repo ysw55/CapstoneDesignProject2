@@ -130,7 +130,7 @@ class ShelfQuoteAccountIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.archived").value(true))
                 .andExpect(jsonPath("$.certified").value(true))
-                .andExpect(jsonPath("$.earnedPoint").value(100));
+                .andExpect(jsonPath("$.earnedPoint").value(50));
 
         // 같은 책을 다시 추가하려 하면 '보관함에 있음' 안내
         call(HttpMethod.POST, "/api/books/completions", shelfBook("책A", "2026-10-03"), token)
@@ -526,6 +526,31 @@ class ShelfQuoteAccountIntegrationTest {
     }
 
     @Test
+    @DisplayName("좋아요 포인트: 남이 누르면 글쓴이 +1P(두 번 눌러도 1번), 취소하면 -1P, 내 글에 내가 누르면 0P")
+    void likeGivesAuthorPoint() throws Exception {
+        String writer = signup("likepoint-writer@bookcanvas.com", "포인트작가");
+        String fan1 = signup("likepoint-fan1@bookcanvas.com", "팬하나");
+        String fan2 = signup("likepoint-fan2@bookcanvas.com", "팬둘");
+        long quoteId = json(call(HttpMethod.POST, "/api/quotes",
+                Map.of("bookTitle", "어린 왕자", "author", "생텍쥐페리", "content", "좋아요로 포인트를 받는 문장",
+                        "tagName", "위로가 필요할 때"), writer)
+                .andExpect(status().isCreated())).get("quoteId").asLong();
+        String like = "/api/quotes/" + quoteId + "/like";
+
+        call(HttpMethod.POST, like, null, writer).andExpect(status().isOk()); // 내 글 — 포인트 없음
+        call(HttpMethod.POST, like, null, fan1).andExpect(status().isOk());
+        call(HttpMethod.POST, like, null, fan1).andExpect(status().isOk()); // 중복 — 포인트 그대로
+        call(HttpMethod.POST, like, null, fan2).andExpect(status().isOk());
+        call(HttpMethod.GET, "/api/auth/me", null, writer).andExpect(jsonPath("$.rewardPoint").value(2));
+        call(HttpMethod.GET, "/api/auth/me", null, fan1).andExpect(jsonPath("$.rewardPoint").value(0));
+
+        call(HttpMethod.DELETE, like, null, fan2).andExpect(status().isOk());
+        call(HttpMethod.DELETE, like, null, fan2).andExpect(status().isOk()); // 이미 취소 — 더 빠지지 않음
+        call(HttpMethod.DELETE, like, null, writer).andExpect(status().isOk());
+        call(HttpMethod.GET, "/api/auth/me", null, writer).andExpect(jsonPath("$.rewardPoint").value(1));
+    }
+
+    @Test
     @DisplayName("피드: 없는 태그로 글쓰기 400, 비로그인 글쓰기 401")
     void quoteValidation() throws Exception {
         String token = signup("tag@bookcanvas.com", "태그테스트");
@@ -582,5 +607,55 @@ class ShelfQuoteAccountIntegrationTest {
         call(HttpMethod.POST, "/api/auth/password",
                 Map.of("currentPassword", "anything1", "newPassword", "newpass456"), kakao1.get("accessToken").asText())
                 .andExpect(jsonPath("$.code").value("SOCIAL_ACCOUNT_PASSWORD"));
+    }
+
+    @Test
+    @DisplayName("내가 올린 글: 로그인 필요, 내 글만 최신순, 좋아요·댓글 수와 mine 포함, 삭제하면 빠짐, '글 하나' 조회와 겹치지 않음")
+    void myQuotes() throws Exception {
+        String writer = signup("mine-writer@bookcanvas.com", "내글주인");
+        String other = signup("mine-other@bookcanvas.com", "다른독자");
+
+        long first = json(call(HttpMethod.POST, "/api/quotes",
+                Map.of("bookTitle", "어린 왕자", "author", "생텍쥐페리", "content", "내가 쓴 첫 문장", "tagName", "위로가 필요할 때"), writer))
+                .get("quoteId").asLong();
+        long second = json(call(HttpMethod.POST, "/api/quotes",
+                Map.of("bookTitle", "데미안", "author", "헤세", "content", "내가 쓴 두 번째 문장", "tagName", "위로가 필요할 때"), writer))
+                .get("quoteId").asLong();
+        call(HttpMethod.POST, "/api/quotes",
+                Map.of("bookTitle", "아몬드", "author", "손원평", "content", "남이 쓴 문장", "tagName", "위로가 필요할 때"), other)
+                .andExpect(status().isCreated());
+
+        // 다른 사람이 좋아요 · 댓글을 남긴다
+        call(HttpMethod.POST, "/api/quotes/" + first + "/like", null, other).andExpect(status().isOk());
+        call(HttpMethod.POST, "/api/quotes/" + first + "/comments", Map.of("content", "좋은 문장이에요"), other)
+                .andExpect(status().isCreated());
+
+        // 로그인이 필요하다 ('/api/quotes/{id}' 공개 조회에 묻히지 않는다)
+        call(HttpMethod.GET, "/api/quotes/me", null, null).andExpect(status().isUnauthorized());
+
+        // 내 글만, 최신순, 피드와 같은 모양
+        call(HttpMethod.GET, "/api/quotes/me", null, writer)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].quoteId").value(second))
+                .andExpect(jsonPath("$.content[1].quoteId").value(first))
+                .andExpect(jsonPath("$.content[1].likeCount").value(1))
+                .andExpect(jsonPath("$.content[1].commentCount").value(1))
+                .andExpect(jsonPath("$.content[1].mine").value(true))
+                .andExpect(jsonPath("$.content[1].book.title").value("어린 왕자"));
+
+        // 다른 사람은 자기 글만 본다
+        call(HttpMethod.GET, "/api/quotes/me", null, other)
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].content").value("남이 쓴 문장"));
+
+        // 지우면 목록에서 빠진다
+        call(HttpMethod.DELETE, "/api/quotes/" + second, null, writer).andExpect(status().isNoContent());
+        call(HttpMethod.GET, "/api/quotes/me?page=0&size=10", null, writer)
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].quoteId").value(first));
+
+        // 글 하나 조회는 그대로 공개
+        call(HttpMethod.GET, "/api/quotes/" + first, null, null).andExpect(status().isOk());
     }
 }
