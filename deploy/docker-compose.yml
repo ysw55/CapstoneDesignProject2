@@ -1,0 +1,68 @@
+# 흔적 배포 (오라클 클라우드 무료 VM · 1GB 메모리 기준)
+#   db      : MySQL 8 (메모리 아끼는 설정 mysql.cnf)
+#   backend : Spring Boot jar (app.jar — deploy.ps1 이 빌드해서 올림)
+#   caddy   : HTTPS(자동 인증서) + 프론트 정적 파일(site/) + /api 는 backend 로 전달
+#
+# 비밀 값은 이 파일에 적지 않는다. 서버의 deploy/.env (Git 제외, chmod 600) 에서 읽는다 — .env.example 참고
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: bookcanvas
+      MYSQL_USER: heunjeok
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      TZ: Asia/Seoul
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./mysql.cnf:/etc/mysql/conf.d/low-memory.cnf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:mysql://db:3306/bookcanvas?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      DB_USERNAME: heunjeok
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      # 웹(같은 주소) + 안드로이드 앱(Capacitor: https://localhost) + iOS 앱(capacitor://localhost)
+      CORS_ALLOWED_ORIGINS: https://${SITE_HOST},https://localhost,http://localhost,capacitor://localhost
+      YES24_API_KEY: ${YES24_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-true}
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
+      LOGGING_LEVEL_COM_BOOKCANVAS: info
+      TZ: Asia/Seoul
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_HOST: ${SITE_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

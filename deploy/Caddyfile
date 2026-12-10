@@ -1,0 +1,16 @@
+# SITE_HOST 예: 129-225-243-119.sslip.io — 도메인 없이도 Let's Encrypt 인증서가 자동 발급된다
+{$SITE_HOST} {
+	encode gzip
+
+	# API 는 Spring 으로
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	# 그 밖은 프론트 빌드(dist). 없는 경로는 index.html (React Router)
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
