@@ -80,7 +80,10 @@ public enum ErrorCode {
 
     // ── 랭킹 ──
     INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
-    INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");
+    INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요."),
+
+    // ── 커뮤니티 검색 ──
+    INVALID_SEARCH_TYPE(HttpStatus.BAD_REQUEST, "검색 기준은 BOOK_TITLE, AUTHOR, USER 중 하나여야 해요.");
 
     private final HttpStatus status;
     private final String message;

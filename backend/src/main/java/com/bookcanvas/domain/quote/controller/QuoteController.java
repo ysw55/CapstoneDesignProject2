@@ -23,7 +23,8 @@ import java.util.List;
  *
  * <p><b>Base URL:</b> {@code /api/quotes}
  * <ul>
- *   <li>{@code GET    /}                   피드 조회 (공개, 로그인 시 liked/mine 포함) — {@code ?page=0&size=20&tagIds=1,3}</li>
+ *   <li>{@code GET    /}                   피드 조회 (공개, 로그인 시 liked/mine 포함) — {@code ?page=0&size=20&tagIds=1,3}
+ *       · 검색 {@code &searchType=BOOK_TITLE|AUTHOR|USER&keyword=아몬드}</li>
  *   <li>{@code POST   /}                   글쓰기 (JWT)</li>
  *   <li>{@code PUT    /{id}}               내 글 수정 (JWT)</li>
  *   <li>{@code DELETE /{id}}               내 글 삭제 (JWT)</li>
@@ -48,11 +49,13 @@ public class QuoteController {
     public ResponseEntity<PageResponse<QuoteResponse>> getFeed(
             @AuthenticationPrincipal AuthUser authUser,
             @RequestParam(required = false) List<Long> tagIds,
+            @RequestParam(required = false) String searchType,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), FEED_SORT);
-        return ResponseEntity.ok(quoteService.getFeed(userIdOrNull(authUser), tagIds, pageable));
+        return ResponseEntity.ok(quoteService.getFeed(userIdOrNull(authUser), tagIds, searchType, keyword, pageable));
     }
 
     /** 글 하나 (알림에서 열 때) — 지워졌으면 404 */

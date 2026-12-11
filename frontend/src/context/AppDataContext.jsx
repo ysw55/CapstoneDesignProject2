@@ -40,6 +40,7 @@ export const mapQuote = (q) => ({
     bookTheme: q.author.bookTheme ?? null, // 작성자가 적용한 책 완독 테마 (아바타 테두리)
   },
   tag: tagFromName(q.tags[0]?.name ?? ''),
+  tagId: q.tags[0]?.tagId ?? null, // 검색할 때 상황 태그 조건으로 서버에 보내요
   bookTitle: q.book.title,
   author: q.book.author,
   quote: q.content,

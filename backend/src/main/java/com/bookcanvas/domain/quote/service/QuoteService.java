@@ -7,6 +7,7 @@ import com.bookcanvas.domain.quote.dto.CommentDto;
 import com.bookcanvas.domain.quote.dto.QuoteHistoryResponse;
 import com.bookcanvas.domain.quote.dto.QuoteRequestDto;
 import com.bookcanvas.domain.quote.dto.QuoteResponse;
+import com.bookcanvas.domain.quote.dto.QuoteSearchType;
 import com.bookcanvas.domain.quote.entity.Quote;
 import com.bookcanvas.domain.quote.entity.QuoteBookmark;
 import com.bookcanvas.domain.quote.entity.QuoteComment;
@@ -82,18 +83,40 @@ public class QuoteService {
      *
      * @param currentUserId 로그인 사용자 (비로그인이면 null) — liked / mine 계산용
      * @param tagIds        태그 필터 (비어 있으면 전체)
+     * @param searchType    검색 기준 BOOK_TITLE(기본) · AUTHOR · USER — 모르는 값이면 400
+     * @param keyword       검색어 (앞뒤 공백 제거, 비어 있으면 평소 피드)
+     *
+     * <p>검색어가 있으면 고른 기준에 대소문자 구분 없이 부분 일치하는 글만 보여 주고,
+     * 상황 태그를 함께 골랐다면 그 태그 조건도 AND 로 걸어요.
      */
-    public PageResponse<QuoteResponse> getFeed(Long currentUserId, List<Long> tagIds, Pageable pageable) {
+    public PageResponse<QuoteResponse> getFeed(Long currentUserId, List<Long> tagIds, String searchType, String keyword,
+                                               Pageable pageable) {
+        QuoteSearchType type = QuoteSearchType.from(searchType); // 검색어가 없어도 잘못된 기준은 400
+        String trimmed = keyword == null ? "" : keyword.trim();
+        boolean hasTags = tagIds != null && !tagIds.isEmpty();
+        if (hasTags) validateTagIds(tagIds);
+
         Page<Quote> page;
-        if (tagIds == null || tagIds.isEmpty()) {
+        if (!trimmed.isEmpty()) {
+            page = quoteRepository.search(currentUserId, type.name(), likePattern(trimmed),
+                    !hasTags, hasTags ? tagIds : List.of(-1L), pageable);
+        } else if (!hasTags) {
             page = quoteRepository.findPublicFeed(currentUserId, pageable);
         } else {
-            validateTagIds(tagIds);
             page = quoteRepository.findByTagIds(currentUserId, tagIds, pageable);
         }
 
         Map<Long, QuoteResponse> byId = toResponseMap(page.getContent(), currentUserId);
         return PageResponse.from(page.map(q -> byId.get(q.getId())));
+    }
+
+    /** "아몬드" → "%아몬드%" (소문자로, %·_·! 는 글자 그대로 찾도록 ! 로 이스케이프) */
+    private static String likePattern(String keyword) {
+        String escaped = keyword.toLowerCase(java.util.Locale.ROOT)
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     /**

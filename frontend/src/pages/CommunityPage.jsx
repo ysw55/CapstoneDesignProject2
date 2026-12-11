@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
-import { Bell, PenLine, RefreshCw } from 'lucide-react';
+import { Bell, PenLine, RefreshCw, Search, SearchX } from 'lucide-react';
 import ScreenHeader from '../components/common/ScreenHeader';
 import { IconButton } from '../components/common/IconButton';
 import Toast from '../components/common/Toast';
@@ -19,12 +19,18 @@ import NotificationSheet from '../components/notification/NotificationSheet';
 import { BottomSheet } from '../components/common/Modal';
 import { mapQuote } from '../context/AppDataContext';
 import { fetchUnreadCount } from '../api/notifications';
-import { fetchQuote } from '../api/quotes';
+import { fetchQuote, searchQuotes, SEARCH_TYPES } from '../api/quotes';
+import FeedSearchBar, { searchLabelOf } from '../components/feed/FeedSearchBar';
 
 /** 읽지 않은 알림 수를 다시 확인하는 간격 */
 const UNREAD_POLL_MS = 60_000;
 
 const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** 입력을 멈추고 이만큼 지나면 검색해요 (Enter 를 누르면 바로) */
+const SEARCH_DEBOUNCE_MS = 400;
+const SEARCH_PAGE_SIZE = 20;
+const SEARCH_IDLE = { status: 'idle', ids: [], total: 0, page: 0, last: true, error: null };
 
 const ALL = '전체';
 const tagKey = (tag) => `${tag.emoji} ${tag.label}`;
@@ -33,7 +39,7 @@ export default function CommunityPage() {
   const navigate = useNavigate();
   const { posts, feedStatus, feedError, reloadFeed, highlightPostId, deletePost, clearHighlight, findPost, showPostsOutsideFeed } =
     useAppData();
-  const { isLoggedIn, openLogin } = useAuth();
+  const { isLoggedIn, openLogin, user } = useAuth();
   const [activeTag, setActiveTag] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -43,6 +49,15 @@ export default function CommunityPage() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [focus, setFocus] = useState(null); // 알림에서 온 글: { id, comments: 댓글 창 열기 신호 }
   const [focusedPost, setFocusedPost] = useState(null); // 피드에 없는 글은 시트로
+
+  // ── 검색 ── 결과 글은 피드 밖 글로 맡겨 두고(showPostsOutsideFeed) id 만 들고 있어요.
+  // 그래서 좋아요 · 저장 · 댓글 · 삭제 · 차단이 피드 글과 똑같이 바로 반영돼요.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchType, setSearchType] = useState(SEARCH_TYPES.BOOK_TITLE);
+  const [query, setQuery] = useState(''); // 입력창에 적힌 글자
+  const [keyword, setKeyword] = useState(''); // 실제로 검색한 검색어 (앞뒤 공백 제거)
+  const [search, setSearch] = useState(SEARCH_IDLE);
+  const searchSeq = useRef(0); // 늦게 도착한 이전 검색 응답은 버려요
 
   // 읽지 않은 알림 수: 들어올 때 · 화면으로 돌아올 때 · 1분마다
   const refreshUnread = useCallback(() => {
@@ -74,6 +89,7 @@ export default function CommunityPage() {
   const openNotification = async (n) => {
     setNotiOpen(false);
     if (!n.targetQuoteId) return;
+    closeSearch(); // 검색 결과 대신 피드에서 그 글을 찾아 보여 줘요
     const wantComments = n.type === 'COMMENT' ? Date.now() : 0;
     if (posts.some((p) => p.id === n.targetQuoteId)) {
       setActiveTag(ALL);
@@ -110,6 +126,62 @@ export default function CommunityPage() {
   // 글이 지워져 선택된 태그가 사라지면 '전체'로
   const currentTag = tags.includes(activeTag) ? activeTag : ALL;
   const visiblePosts = currentTag === ALL ? posts : posts.filter((p) => tagKey(p.tag) === currentTag);
+  // 검색할 때는 고른 상황 태그도 함께 서버에 보내요 (태그 AND 검색어)
+  const currentTagId = currentTag === ALL ? null : posts.find((p) => tagKey(p.tag) === currentTag)?.tagId ?? null;
+
+  // 입력을 잠깐 멈추면 검색해요
+  useEffect(() => {
+    const timer = setTimeout(() => setKeyword(query.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const runSearch = useCallback(
+    async (page) => {
+      const seq = ++searchSeq.current;
+      setSearch((prev) => (page === 0 ? { ...SEARCH_IDLE, status: 'loading' } : { ...prev, status: 'loading-more' }));
+      try {
+        const res = await searchQuotes({ searchType, keyword, tagId: currentTagId, page, size: SEARCH_PAGE_SIZE });
+        if (seq !== searchSeq.current) return;
+        const found = res.content.map(mapQuote);
+        showPostsOutsideFeed(found);
+        const ids = found.map((p) => p.id);
+        setSearch((prev) => ({
+          status: 'ready',
+          ids: page === 0 ? ids : [...prev.ids, ...ids.filter((id) => !prev.ids.includes(id))],
+          total: res.totalElements,
+          page: res.pageNumber,
+          last: res.last,
+          error: null,
+        }));
+      } catch (error) {
+        if (seq === searchSeq.current) setSearch((prev) => ({ ...prev, status: 'error', error }));
+      }
+    },
+    [searchType, keyword, currentTagId, showPostsOutsideFeed]
+  );
+
+  // 검색어 · 기준 · 상황 태그가 바뀌거나 계정이 바뀌면(좋아요 표시가 달라져요) 처음부터 다시 찾아요
+  const searching = searchOpen && keyword !== '';
+  const userId = user?.userId ?? null;
+  useEffect(() => {
+    if (!searching) {
+      searchSeq.current++;
+      setSearch(SEARCH_IDLE);
+      return;
+    }
+    runSearch(0);
+  }, [searching, runSearch, userId]);
+
+  const openSearch = () => setSearchOpen(true);
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery('');
+    setKeyword('');
+  };
+  const toggleSearch = () => (searchOpen ? closeSearch() : openSearch());
+  // 지워진 글 · 차단한 사람의 글은 결과에서 바로 빠져요
+  const searchPosts = search.ids.map(findPost).filter(Boolean);
+  const searchTotal = Math.max(search.total - (search.ids.length - searchPosts.length), 0);
 
   const confirmDelete = async () => {
     const target = deleteTarget;
@@ -131,18 +203,41 @@ export default function CommunityPage() {
         title="흔적"
         subtitle="오늘, 누군가의 마음에 남은 한 문장"
         right={
-          <BellWrap>
-            <IconButton
-              aria-label={unreadCount > 0 ? `알림, 읽지 않은 알림 ${unreadCount}개` : '알림'}
-              aria-haspopup="dialog"
-              onClick={handleBell}
+          <HeaderActions>
+            <SearchToggle
+              aria-label={searchOpen ? '검색 닫기' : '검색'}
+              aria-expanded={searchOpen}
+              aria-controls="community-search"
+              $active={searchOpen}
+              onClick={toggleSearch}
             >
-              <Bell size={22} strokeWidth={1.8} />
-            </IconButton>
-            {unreadCount > 0 && <UnreadBadge aria-hidden>{unreadCount > 99 ? '99+' : unreadCount}</UnreadBadge>}
-          </BellWrap>
+              <Search size={22} strokeWidth={1.8} />
+            </SearchToggle>
+            <BellWrap>
+              <IconButton
+                aria-label={unreadCount > 0 ? `알림, 읽지 않은 알림 ${unreadCount}개` : '알림'}
+                aria-haspopup="dialog"
+                onClick={handleBell}
+              >
+                <Bell size={22} strokeWidth={1.8} />
+              </IconButton>
+              {unreadCount > 0 && <UnreadBadge aria-hidden>{unreadCount > 99 ? '99+' : unreadCount}</UnreadBadge>}
+            </BellWrap>
+          </HeaderActions>
         }
       />
+
+      {searchOpen && (
+        <FeedSearchBar
+          id="community-search"
+          searchType={searchType}
+          onSearchTypeChange={setSearchType}
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => setKeyword(query.trim())}
+          onClose={closeSearch}
+        />
+      )}
 
       <ChipScroller role="tablist" aria-label="상황 태그">
         {tags.map((tag) => (
@@ -159,35 +254,94 @@ export default function CommunityPage() {
         ))}
       </ChipScroller>
 
-      {feedStatus === 'loading' && <LoadingScreen inline message="피드를 불러오는 중…" />}
-      {feedStatus === 'error' && (
-        <EmptyState
-          icon={RefreshCw}
-          title="피드를 불러오지 못했어요"
-          description={feedError?.message}
-          action={
-            <Button $variant="secondary" onClick={reloadFeed}>
-              다시 시도
-            </Button>
-          }
-        />
-      )}
-
-      <Feed>
-        {visiblePosts.map((post) => (
-          <li key={post.id}>
-            <QuoteCard
-              post={post}
-              highlight={post.id === highlightPostId || (focus?.id === post.id && !focus.done)}
-              openCommentsSignal={focus?.id === post.id ? focus.comments : 0}
-              onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
-              onDelete={setDeleteTarget}
-              onMore={setMoreTarget}
+      {searching ? (
+        <section aria-label="검색 결과" aria-busy={search.status === 'loading'}>
+          {search.status === 'loading' && <LoadingScreen inline message="문장을 찾는 중…" />}
+          {search.status === 'error' && (
+            <EmptyState
+              icon={RefreshCw}
+              title="검색하지 못했어요"
+              description={search.error?.message}
+              action={
+                <Button $variant="secondary" onClick={() => runSearch(0)}>
+                  다시 시도
+                </Button>
+              }
             />
-          </li>
-        ))}
-        {feedStatus === 'ready' && visiblePosts.length === 0 && <EmptyFeed>아직 공유된 문장이 없어요. 첫 문장을 남겨 보세요!</EmptyFeed>}
-      </Feed>
+          )}
+          {search.status !== 'loading' && search.status !== 'error' && (
+            <>
+              <SearchSummary role="status">
+                <strong>‘{keyword}’</strong> ({searchLabelOf(searchType)}
+                {currentTag !== ALL && ` · ${currentTag}`}) 검색 결과 <strong>{searchTotal}</strong>건
+              </SearchSummary>
+              {searchPosts.length === 0 ? (
+                <EmptyState
+                  icon={SearchX}
+                  title="일치하는 문장을 찾지 못했어요"
+                  description={'다른 검색어나 기준으로\n다시 찾아보세요.'}
+                />
+              ) : (
+                <Feed>
+                  {searchPosts.map((post) => (
+                    <li key={post.id}>
+                      <QuoteCard
+                        post={post}
+                        onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
+                        onDelete={setDeleteTarget}
+                        onMore={setMoreTarget}
+                      />
+                    </li>
+                  ))}
+                  {!search.last && (
+                    <MoreItem>
+                      <Button
+                        $variant="secondary"
+                        disabled={search.status === 'loading-more'}
+                        onClick={() => runSearch(search.page + 1)}
+                      >
+                        {search.status === 'loading-more' ? '불러오는 중…' : '더 보기'}
+                      </Button>
+                    </MoreItem>
+                  )}
+                </Feed>
+              )}
+            </>
+          )}
+        </section>
+      ) : (
+        <>
+        {feedStatus === 'loading' && <LoadingScreen inline message="피드를 불러오는 중…" />}
+        {feedStatus === 'error' && (
+          <EmptyState
+            icon={RefreshCw}
+            title="피드를 불러오지 못했어요"
+            description={feedError?.message}
+            action={
+              <Button $variant="secondary" onClick={reloadFeed}>
+                다시 시도
+              </Button>
+            }
+          />
+        )}
+
+        <Feed>
+          {visiblePosts.map((post) => (
+            <li key={post.id}>
+              <QuoteCard
+                post={post}
+                highlight={post.id === highlightPostId || (focus?.id === post.id && !focus.done)}
+                openCommentsSignal={focus?.id === post.id ? focus.comments : 0}
+                onEdit={(p) => navigate(`/posts/${p.id}/edit`)}
+                onDelete={setDeleteTarget}
+                onMore={setMoreTarget}
+              />
+            </li>
+          ))}
+          {feedStatus === 'ready' && visiblePosts.length === 0 && <EmptyFeed>아직 공유된 문장이 없어요. 첫 문장을 남겨 보세요!</EmptyFeed>}
+        </Feed>
+        </>
+      )}
 
       {toast ? (
         <Toast key={toast.key} message={toast.message} />
@@ -242,6 +396,37 @@ export default function CommunityPage() {
     </>
   );
 }
+
+/* 검색 · 알림 버튼을 나란히 — 둘 다 같은 44px 아이콘 버튼 */
+const HeaderActions = styled.div`
+  display: flex;
+  align-items: center;
+`;
+
+/* IconButton 은 화면 끝에 맞추려고 오른쪽 여백을 당겨 두었는데, 알림 버튼과 겹치지 않게 되돌려요 */
+const SearchToggle = styled(IconButton)`
+  margin-right: 0;
+  color: ${({ $active, theme }) => ($active ? theme.colors.accent : 'inherit')};
+  background: ${({ $active, theme }) => ($active ? theme.colors.accentSoft : 'transparent')};
+`;
+
+const SearchSummary = styled.p`
+  padding: ${({ theme }) => `0 ${theme.layout.gutter} ${theme.space(3)}`};
+  font-size: ${({ theme }) => theme.fontSize.sm};
+  color: ${({ theme }) => theme.colors.textSecondary};
+  word-break: keep-all;
+
+  strong {
+    font-weight: 700;
+    color: ${({ theme }) => theme.colors.textPrimary};
+  }
+`;
+
+const MoreItem = styled.li`
+  display: flex;
+  justify-content: center;
+  padding-top: ${({ theme }) => theme.space(2)};
+`;
 
 const BellWrap = styled.div`
   position: relative;
