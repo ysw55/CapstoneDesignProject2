@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import styled, { css, keyframes } from 'styled-components';
 import { CalendarDays, ChevronLeft, ChevronRight, Crown, ExternalLink, Heart, Library, RefreshCw, Trophy, Users } from 'lucide-react';
 import ScreenHeader from '../components/common/ScreenHeader';
@@ -92,11 +92,31 @@ export default function RankingPage() {
     if (!cache[key]) load();
   }, [key, cache, load]);
 
+  // 크게 보여 줄 책 — 기준(+월)과 함께 기억해서, 기준이나 월이 바뀌면 자동으로 1위로 돌아가요
+  const [selection, setSelection] = useState(null); // { key, bookId }
+  const selectedCardRef = useRef(null);
+  const userSelectedRef = useRef(false); // 사용자가 직접 고른 경우에만 화면을 맞춰 스크롤해요
+
   const describe = DESCRIBE[type];
   const caption = describe.caption;
   const items = entry?.data?.items ?? [];
-  const [champion, ...rest] = items;
+  const selectedId =
+    (selection?.key === key && items.some((i) => i.book.bookId === selection.bookId) && selection.bookId) ||
+    items[0]?.book.bookId;
   const isLatestMonth = month >= currentMonth();
+
+  const selectBook = (bookId) => {
+    userSelectedRef.current = true;
+    setSelection({ key, bookId });
+  };
+
+  // 위쪽 카드가 작아지면서 고른 카드가 화면 밖으로 밀려나지 않도록 살짝 맞춰 줘요
+  useEffect(() => {
+    if (!userSelectedRef.current) return;
+    userSelectedRef.current = false;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    selectedCardRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [selectedId]);
   const hasYes24 = items.some((i) => i.book.productUrl || i.book.coverImageUrl);
 
   return (
@@ -166,56 +186,78 @@ export default function RankingPage() {
           />
         )}
 
-        {champion && (
+        {items.length > 0 && (
           <>
-            <ChampionCard>
-              <ChampionCover>
-                <BookCover
-                  title={champion.book.title}
-                  author={champion.book.author}
-                  color="#F8F9FA"
-                  size="lg"
-                  imageUrl={champion.book.coverImageUrl}
-                />
-              </ChampionCover>
-              <ChampionInfo>
-                <ChampionBadge>
-                  <Crown size={14} strokeWidth={2.4} fill="currentColor" aria-hidden />
-                  {champion.rank}위
-                </ChampionBadge>
-                <ChampionTitle>{champion.book.title}</ChampionTitle>
-                <ChampionAuthor>{champion.book.author}</ChampionAuthor>
-                <ChampionScore>
-                  <describe.icon size={14} strokeWidth={2.2} aria-hidden />
-                  {describe.score(champion.score, month)}
-                </ChampionScore>
-                {champion.book.productUrl && (
-                  <Yes24Link href={champion.book.productUrl} target="_blank" rel="noopener noreferrer">
-                    예스24에서 보기
-                    <ExternalLink size={12} strokeWidth={2.2} aria-hidden />
-                  </Yes24Link>
-                )}
-              </ChampionInfo>
-            </ChampionCard>
+            {/* 순위 순서는 그대로 두고, 고른 책 한 권만 1위 카드 모양으로 크게 보여 줘요 */}
+            <List>
+              {items.map((item, i) =>
+                item.book.bookId === selectedId ? (
+                  <SelectedItem key={item.book.bookId} ref={selectedCardRef} aria-current="true">
+                    <ChampionCard>
+                      <ChampionCover>
+                        <BookCover
+                          title={item.book.title}
+                          author={item.book.author}
+                          color="#F8F9FA"
+                          size="lg"
+                          imageUrl={item.book.coverImageUrl}
+                        />
+                      </ChampionCover>
+                      <ChampionInfo>
+                        <ChampionBadge>
+                          <Crown size={14} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                          {item.rank}위
+                        </ChampionBadge>
+                        <ChampionTitle>{item.book.title}</ChampionTitle>
+                        <ChampionAuthor>{item.book.author}</ChampionAuthor>
+                        <ChampionScore>
+                          <describe.icon size={14} strokeWidth={2.2} aria-hidden />
+                          {describe.score(item.score, month)}
+                        </ChampionScore>
+                        {item.book.productUrl && (
+                          <Yes24Link
+                            href={item.book.productUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          >
+                            예스24에서 보기
+                            <ExternalLink size={12} strokeWidth={2.2} aria-hidden />
+                          </Yes24Link>
+                        )}
+                      </ChampionInfo>
+                    </ChampionCard>
 
-            {/* 추천 수 기준: 그 책의 대표 문장을 함께 */}
-            {type === 'likes' && champion.topQuote && (
-              <ChampionQuote>
-                <QuoteText>{champion.topQuote.content}</QuoteText>
-                <QuoteMeta>
-                  {champion.topQuote.username}
-                  <span>
-                    <Heart size={12} strokeWidth={2.4} fill="currentColor" aria-hidden />
-                    {formatCount(champion.topQuote.likeCount)}
-                  </span>
-                </QuoteMeta>
-              </ChampionQuote>
-            )}
-
-            {rest.length > 0 && (
-              <List>
-                {rest.map((item, i) => (
-                  <Row key={item.book.bookId} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+                    {/* 추천 수 기준: 그 책의 대표 문장을 함께 */}
+                    {type === 'likes' && item.topQuote && (
+                      <ChampionQuote>
+                        <QuoteText>{item.topQuote.content}</QuoteText>
+                        <QuoteMeta>
+                          {item.topQuote.username}
+                          <span>
+                            <Heart size={12} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                            {formatCount(item.topQuote.likeCount)}
+                          </span>
+                        </QuoteMeta>
+                      </ChampionQuote>
+                    )}
+                  </SelectedItem>
+                ) : (
+                  <Row
+                    key={item.book.bookId}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${item.rank}위 ${item.book.title} 크게 보기`}
+                    onClick={() => selectBook(item.book.bookId)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        selectBook(item.book.bookId);
+                      }
+                    }}
+                    style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
+                  >
                     <RankNumber $top={item.rank <= 3}>{item.rank}</RankNumber>
                     <BookCover
                       title={item.book.title}
@@ -236,9 +278,9 @@ export default function RankingPage() {
                       {describe.unit(item.score)}
                     </Score>
                   </Row>
-                ))}
-              </List>
-            )}
+                )
+              )}
+            </List>
 
             {hasYes24 && <Source>도서 정보 제공: 예스24</Source>}
           </>
@@ -458,20 +500,54 @@ const QuoteMeta = styled.p`
   }
 `;
 
-const List = styled.ol`
-  margin-top: ${({ theme }) => theme.space(2)};
+const List = styled.ol``;
+
+/* 선택된 책: 1위 카드와 같은 모양 그대로, 위아래로 살짝 띄워요 */
+const SelectedItem = styled.li`
+  margin: ${({ theme }) => theme.space(2)} 0;
+  scroll-margin: ${({ theme }) => theme.space(4)};
+  animation: ${fadeIn} 220ms cubic-bezier(0.2, 0, 0, 1);
+  ${reducedMotion}
+
+  &:first-child {
+    margin-top: 0;
+  }
 `;
 
+/* 나머지 순위: 누르면 크게 볼 수 있어요 */
 const Row = styled.li`
   display: flex;
   align-items: center;
   gap: ${({ theme }) => theme.space(4)};
   padding: ${({ theme }) => `${theme.space(3)} ${theme.space(1)}`};
+  border-radius: ${({ theme }) => theme.radius.sm};
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color ${({ theme }) => theme.motion.fast};
   animation: ${fadeIn} 260ms cubic-bezier(0.2, 0, 0, 1) both;
   ${reducedMotion}
 
   & + & {
     border-top: 1px solid ${({ theme }) => theme.colors.border};
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      background: ${({ theme }) => theme.colors.surfaceMuted};
+    }
+  }
+
+  &:active {
+    background: ${({ theme }) => theme.colors.surfaceMuted};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: -2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 `;
 
