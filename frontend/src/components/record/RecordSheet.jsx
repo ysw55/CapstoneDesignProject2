@@ -24,7 +24,7 @@ const OPTIONS = [
     icon: BadgeCheck,
     title: '완독 인증',
     description: '독후감 200자를 쓰고 보상 스킨을 받아요',
-    badge: { icon: Coins, label: '+100P' },
+    badge: { icon: Coins, label: '+50P' },
   },
 ];
 

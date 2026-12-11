@@ -18,7 +18,7 @@ import java.util.List;
  *   "coverColor": "#1B4D3E",
  *   "certified": true,             // 완독 인증(✓ 배지) 여부
  *   "certifiedAt": "2026-10-12T21:03:00",
- *   "earnedPoint": 100,
+ *   "earnedPoint": 50,
  *   "shelfOrder": 2,               // 직접 정한 위치. 정한 적 없으면 null
  *   "archived": false,             // 보관함에 있는 책이면 true
  *   "shelfId": 3,                  // 꽂혀 있는 책장

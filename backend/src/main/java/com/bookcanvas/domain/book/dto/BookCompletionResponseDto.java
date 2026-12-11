@@ -1,5 +1,6 @@
 package com.bookcanvas.domain.book.dto;
 
+
 import com.bookcanvas.domain.book.entity.Book;
 import com.bookcanvas.domain.book.entity.BookCompletion;
 import com.bookcanvas.domain.user.entity.User;
@@ -18,7 +19,7 @@ import java.time.LocalDate;
  *   "reward": {
  *     "profileBackgroundColor": "#1B4D3E",
  *     "profileBorderColor": "#133A2F",
- *     "earnedPoint": 100,
+ *     "earnedPoint": 50,
  *     "totalPoint": 300
  *   }
  * }

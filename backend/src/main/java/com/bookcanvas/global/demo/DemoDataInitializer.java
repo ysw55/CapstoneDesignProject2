@@ -2,6 +2,7 @@ package com.bookcanvas.global.demo;
 
 import com.bookcanvas.domain.book.entity.Book;
 import com.bookcanvas.domain.book.entity.BookCompletion;
+import com.bookcanvas.domain.book.service.BookCompletionService;
 import com.bookcanvas.domain.book.repository.BookCompletionRepository;
 import com.bookcanvas.domain.book.service.BookFinder;
 import com.bookcanvas.domain.quote.entity.Quote;
@@ -39,7 +40,7 @@ import java.util.UUID;
  * <ul>
  *   <li>커뮤니티 사용자 5명 (비밀번호 {@value #DEMO_PASSWORD}) + 피드 글 7개, 좋아요, 댓글</li>
  *   <li>카카오 시연 계정(moonreader_): 책장 6권, 그중 3권 완독 인증 (300P)</li>
- *   <li>구글 시연 계정(구글독자): 책장 2권, 그중 1권 완독 인증 (100P) — 계정 전환 시연용</li>
+ *   <li>구글 시연 계정(구글독자): 책장 2권, 그중 1권 완독 인증 (50P) — 계정 전환 시연용</li>
  * </ul>
  */
 @Slf4j
@@ -164,8 +165,8 @@ public class DemoDataInitializer implements ApplicationRunner {
                 .coverColor(color)
                 .build();
         if (certified) {
-            entry.certify(sampleReview(title), entry.getCompletedAt(), 100, LocalDateTime.now(KST));
-            user.addRewardPoint(100);
+            entry.certify(sampleReview(title), entry.getCompletedAt(), BookCompletionService.COMPLETION_REWARD_POINT, LocalDateTime.now(KST));
+            user.addRewardPoint(BookCompletionService.COMPLETION_REWARD_POINT);
             user.applyProfileSkin("#1B4D3E", "#133A2F");
         }
         bookCompletionRepository.save(entry);

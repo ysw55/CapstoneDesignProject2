@@ -11,6 +11,13 @@ export const MAX_REVIEW_LENGTH = 5000;
 export const fetchShelf = () => apiFetch('/api/books/completions');
 
 /**
+ * 내가 완독 인증한 책들의 프로필 테마 (최근 인증 순)
+ * 응답 항목: { themeId, bookTitle, author, themeName, mood, aiGenerated, spec }
+ * spec: { background: { colors, angle }, motif: { type, color, opacity }, border: { colors, style, ornament, ornamentColor }, accentColor, textColor }
+ */
+export const fetchMyBookThemes = () => apiFetch('/api/books/completions/themes');
+
+/**
  * 도서 검색 (예스24 Open API, 10권씩) — 검색을 쓸 수 없으면 503 BOOK_SEARCH_UNAVAILABLE
  * @returns {Promise<{ results: { title, author, publisher, isbn, coverImageUrl, spineImageUrl, productUrl, publishedAt }[], hasMore: boolean }>}
  */

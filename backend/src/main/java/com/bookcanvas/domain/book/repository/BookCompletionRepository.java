@@ -36,6 +36,9 @@ public interface BookCompletionRepository extends JpaRepository<BookCompletion, 
 
     List<BookCompletion> findByShelfId(Long shelfId);
 
+    /** 책장에 꽂힌 책 수 (보관함 제외) — 상대 프로필 통계 */
+    long countByUserIdAndArchivedFalse(Long userId);
+
     /** 책장별 꽂힌 책 수 (보관함 제외) — [shelfId, count] */
     @Query("""
             SELECT c.shelf.id, COUNT(c) FROM BookCompletion c
@@ -46,4 +49,13 @@ public interface BookCompletionRepository extends JpaRepository<BookCompletion, 
 
     /** 완독 '인증'한 책 수 (책장에 추가만 한 책은 제외) */
     long countByUserIdAndCertifiedAtIsNotNull(Long userId);
+
+    /** 내가 완독 인증한 책들 (최근 인증 순, 책까지 함께) — 책 완독 테마 목록 · 적용 검증용 */
+    @Query("select c from BookCompletion c join fetch c.book where c.user.id = :userId and c.certifiedAt is not null "
+            + "order by c.certifiedAt desc, c.id desc")
+    List<BookCompletion> findCertifiedWithBookByUserId(@Param("userId") Long userId);
+
+    /** 완독 인증 기록 전체 (사용자 · 책 함께) — 상점 개편 전 테마를 구매 기록으로 옮길 때 한 번 쓴다 */
+    @Query("select c from BookCompletion c join fetch c.book join fetch c.user where c.certifiedAt is not null")
+    List<BookCompletion> findAllCertifiedWithBookAndUser();
 }

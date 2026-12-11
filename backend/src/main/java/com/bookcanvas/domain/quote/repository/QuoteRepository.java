@@ -35,6 +35,35 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
             """)
     Page<Quote> findPublicFeed(@Param("viewerId") Long viewerId, Pageable pageable);
 
+    /** 한 사람이 쓴 공개 글 (상대 프로필 '남긴 글'). viewerId 가 신고한 글은 뺀다. 정렬은 Pageable 로 전달 */
+    @Query(value = """
+            SELECT q FROM Quote q
+            JOIN FETCH q.user
+            JOIN FETCH q.book
+            WHERE q.user.id = :authorId AND q.isPublic = true
+              AND NOT EXISTS (SELECT qr.id FROM QuoteReport qr WHERE qr.reporter.id = :viewerId AND qr.quote = q)
+            """,
+            countQuery = """
+            SELECT COUNT(q) FROM Quote q
+            WHERE q.user.id = :authorId AND q.isPublic = true
+              AND NOT EXISTS (SELECT qr.id FROM QuoteReport qr WHERE qr.reporter.id = :viewerId AND qr.quote = q)
+            """)
+    Page<Quote> findPublicByAuthor(@Param("authorId") Long authorId, @Param("viewerId") Long viewerId, Pageable pageable);
+
+    /** 한 사람이 쓴 공개 글 수 */
+    @Query("SELECT COUNT(q) FROM Quote q WHERE q.user.id = :authorId AND q.isPublic = true")
+    long countPublicByAuthor(@Param("authorId") Long authorId);
+
+    /** 내가 쓴 글 (공개 여부와 상관없이 모두). 정렬은 Pageable 로 전달 */
+    @Query(value = """
+            SELECT q FROM Quote q
+            JOIN FETCH q.user
+            JOIN FETCH q.book
+            WHERE q.user.id = :userId
+            """,
+            countQuery = "SELECT COUNT(q) FROM Quote q WHERE q.user.id = :userId")
+    Page<Quote> findMine(@Param("userId") Long userId, Pageable pageable);
+
     /**
      * 주어진 태그 ID 중 하나 이상 포함된 공개 Quote (OR 조건)
      *

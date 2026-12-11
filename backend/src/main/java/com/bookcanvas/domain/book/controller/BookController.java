@@ -146,6 +146,7 @@ public class BookController {
             @AuthenticationPrincipal AuthUser authUser,
             @Valid @RequestBody BookCompletionRequestDto request
     ) {
+        // 표지 테마는 여기서 만들지 않는다 — 인증한 책이 상점에 올라가고, 포인트로 사면 그때 만든다
         BookCompletionResponseDto response = bookCompletionService.certifyCompletion(authUser.userId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }

@@ -29,6 +29,7 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.CONFLICT, "이미 가입된 이메일이에요."),
     DUPLICATE_USERNAME(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요."),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 사용자예요."),
+    PROFILE_NOT_FOUND(HttpStatus.NOT_FOUND, "프로필을 볼 수 없어요. 탈퇴했거나 차단한 사용자예요."),
     INVALID_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "현재 비밀번호가 일치하지 않아요."),
     SAME_AS_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "새 비밀번호가 현재 비밀번호와 같아요."),
     SOCIAL_ACCOUNT_PASSWORD(HttpStatus.BAD_REQUEST, "소셜 로그인 계정은 비밀번호를 변경할 수 없어요."),
@@ -60,7 +61,26 @@ public enum ErrorCode {
     QUOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "내가 쓴 글만 수정·삭제할 수 있어요."),
     INVALID_TAG(HttpStatus.BAD_REQUEST, "존재하지 않는 상황 태그예요."),
     CANNOT_REPORT_OWN_QUOTE(HttpStatus.BAD_REQUEST, "내가 쓴 글은 신고할 수 없어요."),
-    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요.");
+    CANNOT_BLOCK_SELF(HttpStatus.BAD_REQUEST, "나 자신은 차단할 수 없어요."),
+
+    // ── AI 한 줄 작성 (Gemini) ──
+    AI_SUGGESTION_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AI 작성을 지금은 쓸 수 없어요. 직접 적어 주세요."),
+    AI_SUGGESTION_FAILED(HttpStatus.BAD_GATEWAY, "어울리는 문장을 만들지 못했어요. 잠시 후 다시 시도해 주세요."),
+    AI_SUGGESTION_TOO_MANY(HttpStatus.TOO_MANY_REQUESTS, "AI 작성을 너무 자주 눌렀어요. 1분 뒤에 다시 시도해 주세요."),
+
+    // ── 책 완독 테마 ──
+    BOOK_THEME_NOT_FOUND(HttpStatus.NOT_FOUND, "책 완독 테마를 찾을 수 없어요."),
+    BOOK_THEME_LOCKED(HttpStatus.FORBIDDEN, "상점에서 산 책 완독 테마만 적용할 수 있어요."),
+    BOOK_THEME_NOT_CERTIFIED(HttpStatus.BAD_REQUEST, "완독 인증한 책의 테마만 살 수 있어요."),
+    BOOK_THEME_ALREADY_PURCHASED(HttpStatus.CONFLICT, "이미 가지고 있는 책 테마예요."),
+    BOOK_THEME_WITH_FRAME(HttpStatus.BAD_REQUEST, "테두리 장식과 책 완독 테마는 하나만 고를 수 있어요."),
+
+    // 알림
+    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없어요."),
+
+    // ── 랭킹 ──
+    INVALID_RANKING_TYPE(HttpStatus.BAD_REQUEST, "랭킹 기준은 all, monthly, likes 중 하나여야 해요."),
+    INVALID_RANKING_MONTH(HttpStatus.BAD_REQUEST, "월은 2026-11 처럼 yyyy-MM 형식으로 보내 주세요.");
 
     private final HttpStatus status;
     private final String message;

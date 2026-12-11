@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { BadgeCheck, ChevronRight, Coins, LogIn, Palette, Settings } from 'lucide-react';
@@ -6,12 +6,33 @@ import ScreenHeader from '../components/common/ScreenHeader';
 import { IconButton } from '../components/common/IconButton';
 import Button from '../components/common/Button';
 import ProfileAvatar from '../components/common/ProfileAvatar';
+import ProfileCard, { CardHint } from '../components/profile/ProfileCard';
 import SocialLoginButtons from '../components/auth/SocialLoginButtons';
 import { useAuth } from '../context/AuthContext';
+import { fetchMyQuotes } from '../api/quotes';
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, status, isLoggedIn, openLogin } = useAuth();
+  const { user, status, isLoggedIn, openLogin, refreshUser } = useAuth();
+
+  // 적용한 책 완독 테마가 백그라운드에서 AI 테마로 바뀌었을 수 있으니 화면에 올 때 내 정보를 새로
+  useEffect(() => {
+    if (isLoggedIn) refreshUser();
+  }, [isLoggedIn, refreshUser]);
+
+  // '내가 올린 글' 메뉴에 보여 줄 개수 (가볍게 1건만 요청해 전체 수만 읽어요). 실패하면 개수 없이 보여요
+  const [myQuoteCount, setMyQuoteCount] = useState(null);
+  const userId = user?.userId;
+  useEffect(() => {
+    if (!isLoggedIn) return undefined;
+    let alive = true;
+    fetchMyQuotes({ page: 0, size: 1 })
+      .then((res) => alive && setMyQuoteCount(res.totalElements))
+      .catch(() => alive && setMyQuoteCount(null));
+    return () => {
+      alive = false;
+    };
+  }, [isLoggedIn, userId]);
 
   return (
     <>
@@ -31,29 +52,18 @@ export default function ProfilePage() {
           </Card>
         ) : isLoggedIn ? (
           <>
-            {/* 완독 보상 스킨이 적용된 프로필 카드 */}
-            <SkinCard
-              as="button"
-              type="button"
-              aria-label="프로필 꾸미기"
+            <ProfileCard
+              name={user.username}
+              subtitle={user.email}
+              skin={user}
               onClick={() => navigate('/profile/edit')}
-              $bg={user.profileBackgroundColor}
-              $border={user.profileBorderColor}
-            >
-              <ProfileAvatar
-                name={user.username}
-                background={user.profileBackgroundColor}
-                border={user.profileBorderColor}
-                image={user.profileImage}
-                frame={user.profileFrame}
-                size={64}
-              />
-              <Name>{user.username}</Name>
-              <Muted>{user.email}</Muted>
-              <SkinHint>
-                <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
-              </SkinHint>
-            </SkinCard>
+              ariaLabel="프로필 꾸미기"
+              footer={
+                <CardHint>
+                  <Palette size={12} strokeWidth={2.2} aria-hidden /> 눌러서 프로필 꾸미기
+                </CardHint>
+              }
+            />
 
             <Stats>
               <Stat>
@@ -71,7 +81,15 @@ export default function ProfilePage() {
             <LinkRow type="button" onClick={() => navigate('/books/certify')}>
               <span>
                 <strong>완독 인증하기</strong>
-                독후감 200자로 +100P와 새 스킨 받기
+                독후감 200자로 +50P와 새 스킨 받기
+              </span>
+              <ChevronRight size={20} strokeWidth={2} aria-hidden />
+            </LinkRow>
+
+            <LinkRow type="button" onClick={() => navigate('/profile/my-quotes')}>
+              <span>
+                <strong>내가 올린 글</strong>
+                {myQuoteCount === null ? '커뮤니티에 남긴 내 문장 모아 보기' : `커뮤니티에 남긴 문장 ${myQuoteCount}개 모아 보기`}
               </span>
               <ChevronRight size={20} strokeWidth={2} aria-hidden />
             </LinkRow>
@@ -134,20 +152,11 @@ const Card = styled.section`
   }
 `;
 
-/* 보상 스킨 색을 은은하게 깔아 주는 카드 */
-const SkinCard = styled(Card)`
-  border-color: ${({ $border, theme }) => $border ?? theme.colors.border};
-  background:
-    linear-gradient(180deg, ${({ $bg }) => ($bg ? `${$bg}1F` : 'transparent')} 0%, transparent 70%),
-    ${({ theme }) => theme.colors.surface};
-  width: 100%;
-  cursor: pointer;
-  transition: transform ${({ theme }) => theme.motion.fast};
 
-  &:active {
-    transform: scale(0.98);
-  }
-`;
+
+
+
+
 
 const SocialWrap = styled.div`
   width: 100%;
@@ -166,18 +175,6 @@ const Muted = styled.p`
   color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
-const SkinHint = styled.p`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: ${({ theme }) => theme.space(2)};
-  padding: 4px 10px;
-  border-radius: ${({ theme }) => theme.radius.pill};
-  font-size: 12px;
-  font-weight: 600;
-  color: ${({ theme }) => theme.colors.accent};
-  background: ${({ theme }) => theme.colors.accentSoft};
-`;
 
 const Stats = styled.div`
   display: grid;

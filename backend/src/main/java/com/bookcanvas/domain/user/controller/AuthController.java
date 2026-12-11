@@ -12,6 +12,7 @@ import com.bookcanvas.domain.user.service.AccountDeletionService;
 import com.bookcanvas.domain.user.service.AuthService;
 import com.bookcanvas.global.security.AuthUser;
 import jakarta.validation.Valid;
+import com.bookcanvas.domain.user.dto.NotificationSettingsRequestDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -79,6 +80,15 @@ public class AuthController {
             @Valid @RequestBody ProfileSkinRequestDto request
     ) {
         return ResponseEntity.ok(authService.updateProfileSkin(authUser.userId(), request));
+    }
+
+    /** 알림 설정 저장 — 설정 화면의 커뮤니티 · 서비스 알림 스위치 */
+    @PutMapping("/settings")
+    public ResponseEntity<UserResponseDto> updateSettings(
+            @AuthenticationPrincipal AuthUser authUser,
+            @RequestBody NotificationSettingsRequestDto request
+    ) {
+        return ResponseEntity.ok(authService.updateNotificationSettings(authUser.userId(), request));
     }
 
     @PostMapping("/demo-login")

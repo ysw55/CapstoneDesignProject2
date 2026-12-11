@@ -52,6 +52,27 @@ app:
     # https://developers.yes24.com 에서 로그인 후 API Key 신청(즉시 발급). 비어 있으면 검색이 꺼지고 직접 입력만 가능
     yes24-api-key: ${YES24_API_KEY:}
 
+  # ── AI 한 줄 작성 (Google Gemini API) ──
+  gemini:
+    # https://aistudio.google.com/apikey 에서 발급. 비어 있으면 'AI 작성' 만 꺼지고(503) 나머지 기능은 그대로 동작
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+
+  # ── 책 완독 테마 ──
+  book-theme:
+    # 기본 테마(AI 실패 · 키 없음 · 시연 데이터)를 백그라운드에서 하나씩 AI 테마로 바꾸기. 무료 호출 한도를 넘지 않게 천천히
+    upgrade-enabled: ${BOOK_THEME_UPGRADE_ENABLED:true}
+    upgrade-delay-ms: ${BOOK_THEME_UPGRADE_DELAY_MS:10000}
+    # true 면 아무도 사지 않은 완독 책의 기본 테마도 미리 AI 테마로 바꿔 둔다 (기본: 상점에서 산 책만)
+    upgrade-unpurchased: ${BOOK_THEME_UPGRADE_UNPURCHASED:false}
+    failure-backoff-ms: ${BOOK_THEME_FAILURE_BACKOFF_MS:60000}   # AI 실패 후 쉬는 시간(실패할수록 두 배, 최대 30분)
+    # 표지 분석(배너로 잘라 쓸 그림 위치 · 색 · 제목 글꼴) 모델 — 무료 키로 쓸 수 있다
+    model: ${BOOK_THEME_MODEL:gemini-3.5-flash}
+    # 표지 그림체를 이어 그린 배너 그림 모델 — 무료 등급은 한도가 0 이라 결제를 연결한 키에서만 그려진다(그 전엔 표지를 잘라 씀). 비우면 끔
+    image-model: ${BOOK_THEME_IMAGE_MODEL:gemini-2.5-flash-image}
+    # 완독 인증 직후 AI 작업을 백그라운드로 (인증 응답을 기다리게 하지 않음)
+    generate-in-background: true
+
   # ── 캡스톤 시연용 ──
   demo:
     # DB 가 비어 있으면 샘플 사용자·피드·책장 데이터를 넣어 줍니다 (이미 있으면 건너뜀)

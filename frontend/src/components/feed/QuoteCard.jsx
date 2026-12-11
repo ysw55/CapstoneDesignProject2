@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import styled, { css, keyframes } from 'styled-components';
 import { Bookmark, BookOpen, Heart, MessageCircle, MoreVertical, Pencil, Trash2 } from 'lucide-react';
 import { isMyPost, useAppData } from '../../context/AppDataContext';
@@ -12,11 +13,14 @@ import CommentPanel from './CommentPanel';
  * - highlight: 방금 올리거나 수정한 글이면 강조
  * - onEdit / onDelete: 내가 쓴 글일 때만 우측 상단에 수정·삭제 버튼 표시
  * - onMore: 다른 사람 글일 때 우측 상단 점 3개 (신고·차단)
+ * - 작성자(아바타 · 닉네임)를 누르면 그 사람 프로필로 (내 글이면 내 프로필 탭)
  */
-export default function QuoteCard({ post, highlight = false, onEdit, onDelete, onMore }) {
+export default function QuoteCard({ post, highlight = false, onEdit, onDelete, onMore, openCommentsSignal }) {
   const { toggleLike, toggleBookmark } = useAppData();
   const { isLoggedIn, openLogin } = useAuth();
+  const navigate = useNavigate();
   const mine = isMyPost(post);
+  const openAuthor = () => navigate(mine ? '/profile' : `/users/${post.userId}`);
 
   const handleLike = () => {
     if (!isLoggedIn) {
@@ -33,28 +37,57 @@ export default function QuoteCard({ post, highlight = false, onEdit, onDelete, o
     }
     toggleBookmark(post).catch(() => {});
   };
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(Boolean(openCommentsSignal));
+  // 댓글 알림을 눌러 이 글로 왔을 때 댓글 창을 연다 (값이 바뀔 때마다)
+  useEffect(() => {
+    if (openCommentsSignal) setCommentsOpen(true);
+  }, [openCommentsSignal]);
 
   return (
-    <Card $highlight={highlight}>
+    <Card id={`post-${post.id}`} $highlight={highlight}>
       <Header>
-        <ProfileAvatar name={post.userName} background={post.userSkin?.background} border={post.userSkin?.border} image={post.userSkin?.image} frame={post.userSkin?.frame} size={36} />
-        <Meta>
-          <UserName>
-            {post.userName}
-            {mine && <MineBadge>나</MineBadge>}
-          </UserName>
-          <Time>
-            {post.createdAt}
-            {post.edited && ' · 수정됨'}
-          </Time>
-        </Meta>
+        <AuthorButton type="button" aria-label={`${post.userName} 프로필 보기`} onClick={openAuthor}>
+          <ProfileAvatar
+            name={post.userName}
+            background={post.userSkin?.background}
+            border={post.userSkin?.border}
+            image={post.userSkin?.image}
+            frame={post.userSkin?.frame}
+            bookTheme={post.userSkin?.bookTheme ?? undefined}
+            size={36}
+          />
+          <Meta>
+            <UserName>
+              {post.userName}
+              {mine && <MineBadge>나</MineBadge>}
+            </UserName>
+            <Time>
+              {post.createdAt}
+              {post.edited && ' · 수정됨'}
+            </Time>
+          </Meta>
+        </AuthorButton>
         {mine && (
           <OwnerActions>
-            <OwnerButton type="button" aria-label="글 수정" onClick={() => onEdit?.(post)}>
+            <OwnerButton
+              type="button"
+              aria-label="글 수정"
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit?.(post);
+              }}
+            >
               <Pencil size={16} strokeWidth={2} />
             </OwnerButton>
-            <OwnerButton type="button" aria-label="글 삭제" $danger onClick={() => onDelete?.(post)}>
+            <OwnerButton
+              type="button"
+              aria-label="글 삭제"
+              $danger
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete?.(post);
+              }}
+            >
               <Trash2 size={16} strokeWidth={2} />
             </OwnerButton>
           </OwnerActions>
@@ -65,7 +98,11 @@ export default function QuoteCard({ post, highlight = false, onEdit, onDelete, o
               type="button"
               aria-label="신고 · 차단"
               aria-haspopup="dialog"
-              onClick={() => (isLoggedIn ? onMore?.(post) : openLogin())}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isLoggedIn) onMore?.(post);
+                else openLogin();
+              }}
             >
               <MoreVertical size={18} strokeWidth={2} />
             </OwnerButton>
@@ -157,6 +194,41 @@ const Header = styled.header`
   display: flex;
   align-items: center;
   gap: ${({ theme }) => theme.space(3)};
+`;
+
+/* 작성자 영역: 누르면 프로필로. 눌림 · 마우스 올림 피드백 */
+const AuthorButton = styled.button`
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: ${({ theme }) => theme.space(3)};
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  border-radius: ${({ theme }) => theme.radius.md};
+  text-align: left;
+  transition:
+    background ${({ theme }) => theme.motion.fast},
+    transform ${({ theme }) => theme.motion.fast};
+
+  @media (hover: hover) {
+    &:hover {
+      background: ${({ theme }) => theme.colors.surfaceMuted};
+    }
+  }
+
+  &:active {
+    background: ${({ theme }) => theme.colors.surfaceMuted};
+    transform: scale(0.98);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
+  }
 `;
 
 const Meta = styled.div`

@@ -160,15 +160,15 @@ class AuthAndCompletionIntegrationTest {
                 .andExpect(jsonPath("$.book.title").value("데미안"))
                 .andExpect(jsonPath("$.completedAt").value("2026-10-01"))
                 .andExpect(jsonPath("$.reviewLength").value(200))
-                .andExpect(jsonPath("$.reward.earnedPoint").value(100))
-                .andExpect(jsonPath("$.reward.totalPoint").value(100))
+                .andExpect(jsonPath("$.reward.earnedPoint").value(50))
+                .andExpect(jsonPath("$.reward.totalPoint").value(50))
                 .andExpect(jsonPath("$.reward.profileBackgroundColor").value("#1B4D3E"))
                 .andReturn().getResponse().getContentAsString();
         JsonNode body = objectMapper.readTree(json);
         assertThat(body.get("completionId").asLong()).isPositive();
 
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.rewardPoint").value(100))
+                .andExpect(jsonPath("$.rewardPoint").value(50))
                 .andExpect(jsonPath("$.completedBookCount").value(1))
                 .andExpect(jsonPath("$.profileBackgroundColor").value("#1B4D3E"));
 
@@ -179,7 +179,7 @@ class AuthAndCompletionIntegrationTest {
         // 다른 책은 인증 가능 → 포인트 누적
         postJson("/api/books/completion", completion("수레바퀴 아래서", REVIEW_200), token)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.reward.totalPoint").value(200));
+                .andExpect(jsonPath("$.reward.totalPoint").value(100));
     }
 
     @Test

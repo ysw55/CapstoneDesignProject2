@@ -99,10 +99,43 @@ export function AuthProvider({ children }) {
 
   /** 프로필 꾸미기 저장 — 서버 응답으로 내 정보 갱신 */
   const updateProfileSkin = useCallback(
-    (profileBackgroundColor, profileImage = null, profileFrame = null) =>
-      authApi.updateProfileSkin({ profileBackgroundColor, profileImage, profileFrame }).then((me) => {
+    (profileBackgroundColor, profileImage = null, profileFrame = null, bookThemeId = null) =>
+      authApi.updateProfileSkin({ profileBackgroundColor, profileImage, profileFrame, bookThemeId }).then((me) => {
         setUser(me);
         return me;
+      }),
+    []
+  );
+
+  /** 알림 설정 저장 (설정 화면 스위치) — 서버 응답으로 내 정보 갱신 */
+  const updateSettings = useCallback(
+    (payload) =>
+      authApi.updateSettings(payload).then((me) => {
+        setUser(me);
+        return me;
+      }),
+    []
+  );
+
+  /** 내 정보 다시 불러오기 (예: 적용한 책 완독 테마가 AI 테마로 바뀌었을 때). 실패는 조용히 무시 */
+  const refreshUser = useCallback(
+    () =>
+      authApi
+        .fetchMe()
+        .then((me) => {
+          setUser(me);
+          return me;
+        })
+        .catch(() => null),
+    []
+  );
+
+  /** 상점에서 완독 책 표지 테마 구매 — 줄어든 포인트를 반영하고 { user, theme } 를 돌려준다 */
+  const purchaseBookTheme = useCallback(
+    (bookCompletionId) =>
+      shopApi.purchaseBookTheme(bookCompletionId).then((res) => {
+        setUser(res.user);
+        return res;
       }),
     []
   );
@@ -139,12 +172,15 @@ export function AuthProvider({ children }) {
       withdraw,
       applyCompletionReward,
       updateProfileSkin,
+      refreshUser,
+      updateSettings,
       purchaseItem,
+      purchaseBookTheme,
       loginSheet,
       openLogin,
       closeLogin,
     }),
-    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, purchaseItem, loginSheet, openLogin, closeLogin]
+    [user, status, sessionExpired, login, signup, socialLogin, logout, changePassword, withdraw, applyCompletionReward, updateProfileSkin, refreshUser, updateSettings, purchaseItem, purchaseBookTheme, loginSheet, openLogin, closeLogin]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

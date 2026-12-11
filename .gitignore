@@ -3,6 +3,10 @@ application-local.yml
 .env
 .env.*
 !.env.example
+# 앱 빌드용 공개 서버 주소 (비밀 아님)
+!frontend/.env.app
+*.key
+*.pem
 
 # ───────── 빌드 결과물 ─────────
 target/

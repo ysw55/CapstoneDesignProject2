@@ -55,6 +55,12 @@ public class QuoteController {
         return ResponseEntity.ok(quoteService.getFeed(userIdOrNull(authUser), tagIds, pageable));
     }
 
+    /** 글 하나 (알림에서 열 때) — 지워졌으면 404 */
+    @GetMapping("/{quoteId}")
+    public ResponseEntity<QuoteResponse> getOne(@AuthenticationPrincipal AuthUser authUser, @PathVariable Long quoteId) {
+        return ResponseEntity.ok(quoteService.getOne(userIdOrNull(authUser), quoteId));
+    }
+
     @PostMapping
     public ResponseEntity<QuoteResponse> create(
             @AuthenticationPrincipal AuthUser authUser,
@@ -96,6 +102,17 @@ public class QuoteController {
     @DeleteMapping("/{quoteId}/bookmark")
     public ResponseEntity<CommentDto.BookmarkResponse> unbookmark(@AuthenticationPrincipal AuthUser authUser, @PathVariable Long quoteId) {
         return ResponseEntity.ok(quoteService.unbookmark(authUser.userId(), quoteId));
+    }
+
+    /** 내가 올린 글 (최신순) — 프로필 "내가 올린 글". 비공개 글도 포함 */
+    @GetMapping("/me")
+    public ResponseEntity<PageResponse<QuoteResponse>> myQuotes(
+            @AuthenticationPrincipal AuthUser authUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE), FEED_SORT);
+        return ResponseEntity.ok(quoteService.getMyQuotes(authUser.userId(), pageable));
     }
 
     /** 내가 좋아요한 문장 (최근에 누른 순) — 프로필 "좋아요한 문장" */

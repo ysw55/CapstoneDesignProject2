@@ -14,8 +14,8 @@
     <groupId>com.bookcanvas</groupId>
     <artifactId>bookcanvas-backend</artifactId>
     <version>0.1.0</version>
-    <name>Book Canvas Backend</name>
-    <description>도서 기록 및 문장 큐레이션 커뮤니티 Book Canvas 백엔드</description>
+    <name>흔적 Backend</name>
+    <description>도서 기록 및 문장 큐레이션 커뮤니티 흔적 백엔드</description>
 
     <properties>
         <java.version>17</java.version>

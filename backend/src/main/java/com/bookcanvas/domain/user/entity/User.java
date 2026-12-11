@@ -1,5 +1,6 @@
 package com.bookcanvas.domain.user.entity;
 
+import com.bookcanvas.domain.booktheme.BookProfileTheme;
 import com.bookcanvas.domain.quote.entity.Quote;
 import jakarta.persistence.*;
 import lombok.*;
@@ -76,12 +77,30 @@ public class User {
     private String ownedItems;
 
     /**
+     * 적용 중인 책 완독 테마 (완독 인증한 책의 표지 감성 배너 + 아바타 테두리). 없으면 null.
+     * 테두리 장식(profileFrame)과 함께 쓰지 않는다.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "profile_book_theme_id", foreignKey = @ForeignKey(name = "fk_user_book_theme"))
+    private BookProfileTheme profileBookTheme;
+
+    /**
      * 완독 인증 등으로 쌓이는 보상 포인트.
      * {@code @ColumnDefault}: 이미 데이터가 있는 테이블에 컬럼을 추가해도 기존 행이 0 으로 채워짐
      */
     @ColumnDefault("0")
     @Column(name = "reward_point", nullable = false)
     private int rewardPoint = 0;
+
+    /** 커뮤니티 알림: 내 글에 좋아요 · 저장 · 댓글이 달리면 알림 받기 (설정 화면 스위치) */
+    @ColumnDefault("true")
+    @Column(name = "notification_enabled", nullable = false)
+    private boolean notificationEnabled = true;
+
+    /** 서비스 알림: 공지 · 업데이트 받기 (중요 공지는 꺼도 받는다) */
+    @ColumnDefault("true")
+    @Column(name = "service_notification_enabled", nullable = false)
+    private boolean serviceNotificationEnabled = true;
 
     // 사용자가 등록한 구절 목록 (양방향 관계, 읽기 전용 참조)
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
@@ -157,6 +176,17 @@ public class User {
         this.profileFrame = itemCode;
     }
 
+    /** 책 완독 테마 적용 (null 이면 해제) — 완독 인증 여부는 호출하는 쪽에서 검증 */
+    /** 알림 설정 — null 인 값은 그대로 둔다 */
+    public void changeNotificationSettings(Boolean community, Boolean service) {
+        if (community != null) this.notificationEnabled = community;
+        if (service != null) this.serviceNotificationEnabled = service;
+    }
+
+    public void changeProfileBookTheme(BookProfileTheme theme) {
+        this.profileBookTheme = theme;
+    }
+
     /** 포인트 사용 (잔액 검증은 호출하는 쪽에서) */
     public void spendRewardPoint(int point) {
         if (point < 0 || point > rewardPoint) {
@@ -173,5 +203,15 @@ public class User {
             throw new IllegalArgumentException("적립 포인트는 0 이상이어야 합니다.");
         }
         this.rewardPoint += point;
+    }
+
+    /**
+     * 받았던 포인트 회수 (예: 좋아요 취소) — 이미 써 버렸으면 0 아래로는 내려가지 않는다
+     */
+    public void revokeRewardPoint(int point) {
+        if (point < 0) {
+            throw new IllegalArgumentException("회수 포인트는 0 이상이어야 합니다.");
+        }
+        this.rewardPoint = Math.max(0, this.rewardPoint - point);
     }
 }

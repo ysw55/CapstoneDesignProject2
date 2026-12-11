@@ -24,6 +24,8 @@ import BlockedUsersSheet from './BlockedUsersSheet';
 import WithdrawSheet from '../auth/WithdrawSheet';
 import SocialLoginButtons from '../auth/SocialLoginButtons';
 import ProfileAvatar from '../common/ProfileAvatar';
+import Toast from '../common/Toast';
+import useFlashToast from '../../hooks/useFlashToast';
 
 const PROVIDER_LABEL = { LOCAL: '이메일', KAKAO: '카카오', GOOGLE: 'Google' };
 
@@ -31,11 +33,26 @@ export default function Settings() {
   const navigate = useNavigate();
   const location = useLocation();
   const { mode, toggleMode } = useThemeMode();
-  const { user, status, isLoggedIn, isSocialAccount, logout, sessionExpired, openLogin } = useAuth();
+  const { user, status, isLoggedIn, isSocialAccount, logout, sessionExpired, openLogin, updateSettings } = useAuth();
 
   const [isPrivate, setIsPrivate] = useState(false);
-  const [communityNoti, setCommunityNoti] = useState(true);
-  const [serviceNoti, setServiceNoti] = useState(true);
+  const [savingNoti, setSavingNoti] = useState(false);
+  const [toast, showToast] = useFlashToast();
+  // 알림 스위치는 서버에 저장된 값(내 정보)을 그대로 보여 준다
+  const communityNoti = user?.notificationEnabled ?? true;
+  const serviceNoti = user?.serviceNotificationEnabled ?? true;
+
+  const saveNotification = async (key, value, label) => {
+    setSavingNoti(true);
+    try {
+      await updateSettings({ [key]: value });
+      showToast(`${label}을 ${value ? '켰어요' : '껐어요'}`);
+    } catch (err) {
+      showToast(err?.message || '알림 설정을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setSavingNoti(false);
+    }
+  };
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
@@ -159,18 +176,18 @@ export default function Settings() {
           <SwitchRow
             icon={Bell}
             label="커뮤니티 알림"
-            description="내 문장에 좋아요나 댓글이 달렸을 때"
+            description="내 문장에 좋아요 · 저장 · 댓글이 달렸을 때"
             checked={communityNoti}
-            onChange={setCommunityNoti}
-            disabled={!isLoggedIn}
+            onChange={(v) => saveNotification('notificationEnabled', v, '커뮤니티 알림')}
+            disabled={!isLoggedIn || savingNoti}
           />
           <SwitchRow
             icon={Megaphone}
             label="서비스 알림"
-            description="새 완독 스킨 보상, 공지사항"
+            description="새 기능 · 공지사항 (중요한 공지는 꺼도 보내요)"
             checked={serviceNoti}
-            onChange={setServiceNoti}
-            disabled={!isLoggedIn}
+            onChange={(v) => saveNotification('serviceNotificationEnabled', v, '서비스 알림')}
+            disabled={!isLoggedIn || savingNoti}
           />
         </Group>
         {!isLoggedIn && <SectionFooter>로그인하면 알림을 설정할 수 있어요.</SectionFooter>}
@@ -192,7 +209,7 @@ export default function Settings() {
         </Section>
       )}
 
-      <Version>Book Canvas v0.1.0</Version>
+      <Version>흔적 v0.1.0</Version>
 
       <WithdrawSheet
         open={withdrawOpen && isLoggedIn}
@@ -224,6 +241,7 @@ export default function Settings() {
         onCancel={() => setLogoutOpen(false)}
       />
 
+      {toast && <Toast key={toast.key} message={toast.message} />}
     </Page>
   );
 }

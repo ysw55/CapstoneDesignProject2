@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ThemeProvider } from 'styled-components';
 import { darkTheme, lightTheme } from '../styles/theme';
+import { applyStatusBarTheme } from '../native';
 
 const STORAGE_KEY = 'bookcanvas:theme-mode';
 
@@ -32,6 +33,7 @@ export function ThemeModeProvider({ children }) {
     }
     // 상태바(웹뷰/모바일 브라우저) 색상도 테마에 맞춘다
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme.colors.background);
+    applyStatusBarTheme(mode, theme.colors.background); // 앱(Capacitor)일 때만
   }, [mode, theme]);
 
   const toggleMode = useCallback(() => setMode((m) => (m === 'dark' ? 'light' : 'dark')), []);

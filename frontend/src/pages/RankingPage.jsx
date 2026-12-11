@@ -1,146 +1,349 @@
-import React, { useEffect, useState } from 'react';
-import styled from 'styled-components';
-import { Crown, Heart, ThumbsUp } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import styled, { css, keyframes } from 'styled-components';
+import { CalendarDays, ChevronLeft, ChevronRight, Crown, ExternalLink, Heart, Library, RefreshCw, Trophy, Users } from 'lucide-react';
 import ScreenHeader from '../components/common/ScreenHeader';
 import BookCover from '../components/book/BookCover';
-import { searchBooks } from '../api/books';
-import { monthlyBestBooks, weeklyBestQuotes } from '../mockData';
+import EmptyState from '../components/common/EmptyState';
+import Button from '../components/common/Button';
+import Dropdown from '../components/common/Dropdown';
+import { fetchBookRanking } from '../api/rankings';
 import { formatCount } from '../utils/format';
 
-const coverCache = new Map(); // 제목 → 표지 주소(찾지 못하면 null). 화면을 오갈 때 다시 검색하지 않도록
+/* ───────── 랭킹 기준 ───────── */
 
-/**
- * 랭킹 목록은 고정 데이터라 표지 주소가 없어서, 도서 검색(예스24)으로 제목을 찾아 표지를 채운다.
- * 검색을 쓸 수 없거나(로그인 전·503 등) 못 찾으면 조용히 단색 표지로 둔다.
- */
-function useBookCovers(books) {
-  const [covers, setCovers] = useState(() => Object.fromEntries([...coverCache].filter(([, v]) => v)));
+/** 상단 우측 드롭다운의 선택지 — shortLabel 은 닫혀 있을 때 버튼에 보이는 짧은 이름 */
+const RANKING_OPTIONS = [
+  { value: 'all', label: '전체 랭킹', shortLabel: '전체', icon: Library, description: '역대 가장 많이 읽고 등록된 책' },
+  { value: 'monthly', label: '월간 랭킹', shortLabel: '월간', icon: CalendarDays, description: '이번 달 가장 많이 읽힌 책' },
+  { value: 'likes', label: '추천 수 랭킹', shortLabel: '추천 수', icon: Heart, description: '좋아요를 가장 많이 받은 책과 문장' },
+];
 
-  useEffect(() => {
-    let cancelled = false;
-    books.forEach(async (book) => {
-      if (coverCache.has(book.title)) return;
-      coverCache.set(book.title, null);
-      try {
-        const { results } = await searchBooks(book.title);
-        const hit = results.find((r) => r.title.includes(book.title) && r.coverImageUrl) ?? results.find((r) => r.coverImageUrl);
-        if (!hit) return coverCache.delete(book.title);
-        coverCache.set(book.title, hit.coverImageUrl);
-        if (!cancelled) setCovers((c) => ({ ...c, [book.title]: hit.coverImageUrl }));
-      } catch {
-        coverCache.delete(book.title); // 다음에 다시 시도
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [books]);
+/** 이번 달 "2026-11" (기기 로컬 시간 = 한국 시간 기준) */
+const currentMonth = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 
-  return covers;
-}
+/** "2026-11" + delta(개월) → "2026-10" */
+const shiftMonth = (month, delta) => {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+
+const monthLabel = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return `${y}년 ${m}월`;
+};
+
+/** 기준별 설명 · 점수 표시 방법 */
+const DESCRIBE = {
+  all: {
+    caption: '역대 가장 많은 독자가 책장에 꽂은 책',
+    score: (n) => `${formatCount(n)}명의 책장에 꽂혀 있어요`,
+    unit: (n) => `${formatCount(n)}명`,
+    icon: Users,
+    empty: { title: '아직 책장에 등록된 책이 없어요', description: '완독한 책을 책장에 꽂으면\n여기에 순위가 나타나요.' },
+  },
+  monthly: {
+    caption: '이 달에 가장 많이 완독한 책', // 월은 옆의 월 선택에 표시
+    score: (n, month) => `${monthLabel(month)}에 ${formatCount(n)}명이 완독했어요`,
+    unit: (n) => `${formatCount(n)}명`,
+    icon: Users,
+    empty: { title: '이 달에는 아직 완독 기록이 없어요', description: '지난달 순위를 둘러보거나,\n이번 달 첫 완독을 기록해 보세요.' },
+  },
+  likes: {
+    caption: '독자들의 좋아요를 가장 많이 받은 책과 문장',
+    score: (n) => `좋아요 ${formatCount(n)}개를 받았어요`,
+    unit: (n) => formatCount(n),
+    icon: Heart,
+    empty: { title: '아직 좋아요를 받은 글이 없어요', description: '커뮤니티에서 마음에 드는 문장에\n좋아요를 눌러 보세요.' },
+  },
+};
+
+const cacheKey = (type, month) => (type === 'monthly' ? `monthly|${month}` : type);
 
 export default function RankingPage() {
-  const [champion, ...runnersUp] = monthlyBestBooks;
-  const covers = useBookCovers(monthlyBestBooks);
+  const [type, setType] = useState('all');
+  const [month, setMonth] = useState(currentMonth);
+  // 기준(+월)별로 불러온 결과를 기억 → 같은 기준을 다시 고르면 바로 보여 준다
+  const [cache, setCache] = useState({}); // key → { status: 'loading' | 'ready' | 'error', data, error }
+
+  const key = cacheKey(type, month);
+  const entry = cache[key];
+
+  const load = useCallback(
+    async (force = false) => {
+      if (!force && cache[key]?.status === 'ready') return;
+      setCache((c) => ({ ...c, [key]: { ...c[key], status: 'loading' } }));
+      try {
+        const data = await fetchBookRanking({ type, month: type === 'monthly' ? month : undefined });
+        setCache((c) => ({ ...c, [key]: { status: 'ready', data } }));
+      } catch (error) {
+        setCache((c) => ({ ...c, [key]: { status: 'error', error } }));
+      }
+    },
+    // cache 는 이미 불러왔는지 확인용 — 바뀔 때마다 다시 부르지 않도록 key 기준으로만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, type, month]
+  );
+
+  useEffect(() => {
+    if (!cache[key]) load();
+  }, [key, cache, load]);
+
+  const describe = DESCRIBE[type];
+  const caption = describe.caption;
+  const items = entry?.data?.items ?? [];
+  const [champion, ...rest] = items;
+  const isLatestMonth = month >= currentMonth();
+  const hasYes24 = items.some((i) => i.book.productUrl || i.book.coverImageUrl);
 
   return (
     <>
-      <ScreenHeader title="랭킹" subtitle="이번 달 가장 많이 사랑받은 책과 문장" />
+      <ScreenHeader
+        title="랭킹"
+        subtitle="독자들이 함께 만든 책 순위"
+        right={<Dropdown label="랭킹 기준" value={type} options={RANKING_OPTIONS} onChange={setType} />}
+      />
 
-      {/* 1. 명예의 전당 */}
-      <Section>
-        <SectionHead>
-          <SectionTitle>이달의 명예의 전당</SectionTitle>
-          <SectionMeta>추천 수 기준</SectionMeta>
-        </SectionHead>
+      <Controls>
+        <CaptionRow>
+          <Caption>{caption}</Caption>
+          {type === 'monthly' && (
+            <MonthStepper aria-label="월 선택">
+              <StepButton type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+                <ChevronLeft size={18} strokeWidth={2.2} />
+              </StepButton>
+              <MonthText aria-live="polite">{monthLabel(month)}</MonthText>
+              <StepButton
+                type="button"
+                aria-label="다음 달"
+                disabled={isLatestMonth}
+                onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              >
+                <ChevronRight size={18} strokeWidth={2.2} />
+              </StepButton>
+            </MonthStepper>
+          )}
+        </CaptionRow>
+      </Controls>
 
-        <ChampionCard>
-          <BookCover title={champion.title} author={champion.author} color={champion.coverColor} imageUrl={covers[champion.title]} size="lg" />
-          <ChampionInfo>
-            <ChampionBadge>
-              <Crown size={14} strokeWidth={2.4} fill="currentColor" aria-hidden />
-              1위
-            </ChampionBadge>
-            <ChampionTitle>{champion.title}</ChampionTitle>
-            <ChampionAuthor>{champion.author}</ChampionAuthor>
-            <ChampionCount>
-              <ThumbsUp size={14} strokeWidth={2.2} aria-hidden />
-              {formatCount(champion.recommendCount)}명이 추천했어요
-            </ChampionCount>
-          </ChampionInfo>
-        </ChampionCard>
+      {/* key 가 바뀔 때마다 새로 마운트되어 페이드 전환 */}
+      <Panel
+        key={key}
+        aria-label={RANKING_OPTIONS.find((o) => o.value === type).label}
+        aria-busy={entry?.status === 'loading'}
+      >
+        {(!entry || (entry.status === 'loading' && !entry.data)) && <Skeleton />}
 
-        <List>
-          {runnersUp.map((book) => (
-            <BookRow key={book.rank}>
-              <RankNumber>{book.rank}</RankNumber>
-              <BookCover title={book.title} color={book.coverColor} imageUrl={covers[book.title]} size="sm" />
-              <RowText>
-                <RowTitle>{book.title}</RowTitle>
-                <RowSub>{book.author}</RowSub>
-              </RowText>
-              <Count>
-                <ThumbsUp size={14} strokeWidth={2.2} aria-hidden />
-                {formatCount(book.recommendCount)}
-              </Count>
-            </BookRow>
-          ))}
-        </List>
-      </Section>
+        {entry?.status === 'error' && (
+          <EmptyState
+            icon={RefreshCw}
+            title="랭킹을 불러오지 못했어요"
+            description={entry.error?.message}
+            action={
+              <Button $variant="secondary" onClick={() => load(true)}>
+                다시 시도
+              </Button>
+            }
+          />
+        )}
 
-      {/* 2. 주간 베스트 문장 */}
-      <Section>
-        <SectionHead>
-          <SectionTitle>주간 베스트 문장</SectionTitle>
-          <SectionMeta>좋아요 수 기준</SectionMeta>
-        </SectionHead>
+        {entry?.status === 'ready' && items.length === 0 && (
+          <EmptyState
+            icon={Trophy}
+            title={describe.empty.title}
+            description={describe.empty.description}
+            action={
+              type === 'monthly' && (
+                <Button $variant="secondary" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+                  <ChevronLeft size={16} strokeWidth={2.2} aria-hidden />
+                  지난달 보기
+                </Button>
+              )
+            }
+          />
+        )}
 
-        <QuoteList>
-          {weeklyBestQuotes.map((item) => (
-            <QuoteItem key={item.rank} $first={item.rank === 1}>
-              <QuoteRank $first={item.rank === 1}>
-                {item.rank === 1 && <Crown size={16} strokeWidth={2.4} fill="currentColor" aria-hidden />}
-                {String(item.rank).padStart(2, '0')}
-              </QuoteRank>
-              <QuoteText>{item.quote}</QuoteText>
-              <QuoteFooter>
-                <span>
-                  <strong>{item.bookTitle}</strong> · {item.userName}
-                </span>
-                <Count>
-                  <Heart size={14} strokeWidth={2.2} fill="currentColor" aria-hidden />
-                  {formatCount(item.likeCount)}
-                </Count>
-              </QuoteFooter>
-            </QuoteItem>
-          ))}
-        </QuoteList>
-      </Section>
+        {champion && (
+          <>
+            <ChampionCard>
+              <ChampionCover>
+                <BookCover
+                  title={champion.book.title}
+                  author={champion.book.author}
+                  color="#F8F9FA"
+                  size="lg"
+                  imageUrl={champion.book.coverImageUrl}
+                />
+              </ChampionCover>
+              <ChampionInfo>
+                <ChampionBadge>
+                  <Crown size={14} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                  {champion.rank}위
+                </ChampionBadge>
+                <ChampionTitle>{champion.book.title}</ChampionTitle>
+                <ChampionAuthor>{champion.book.author}</ChampionAuthor>
+                <ChampionScore>
+                  <describe.icon size={14} strokeWidth={2.2} aria-hidden />
+                  {describe.score(champion.score, month)}
+                </ChampionScore>
+                {champion.book.productUrl && (
+                  <Yes24Link href={champion.book.productUrl} target="_blank" rel="noopener noreferrer">
+                    예스24에서 보기
+                    <ExternalLink size={12} strokeWidth={2.2} aria-hidden />
+                  </Yes24Link>
+                )}
+              </ChampionInfo>
+            </ChampionCard>
+
+            {/* 추천 수 기준: 그 책의 대표 문장을 함께 */}
+            {type === 'likes' && champion.topQuote && (
+              <ChampionQuote>
+                <QuoteText>{champion.topQuote.content}</QuoteText>
+                <QuoteMeta>
+                  {champion.topQuote.username}
+                  <span>
+                    <Heart size={12} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                    {formatCount(champion.topQuote.likeCount)}
+                  </span>
+                </QuoteMeta>
+              </ChampionQuote>
+            )}
+
+            {rest.length > 0 && (
+              <List>
+                {rest.map((item, i) => (
+                  <Row key={item.book.bookId} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+                    <RankNumber $top={item.rank <= 3}>{item.rank}</RankNumber>
+                    <BookCover
+                      title={item.book.title}
+                      color="#E9ECEF"
+                      size="sm"
+                      imageUrl={item.book.coverImageUrl}
+                    />
+                    <RowText>
+                      <RowTitle>{item.book.title}</RowTitle>
+                      {type === 'likes' && item.topQuote ? (
+                        <RowQuote>“{item.topQuote.content}”</RowQuote>
+                      ) : (
+                        <RowSub>{item.book.author}</RowSub>
+                      )}
+                    </RowText>
+                    <Score aria-label={describe.score(item.score, month)}>
+                      <describe.icon size={14} strokeWidth={2.2} aria-hidden />
+                      {describe.unit(item.score)}
+                    </Score>
+                  </Row>
+                ))}
+              </List>
+            )}
+
+            {hasYes24 && <Source>도서 정보 제공: 예스24</Source>}
+          </>
+        )}
+      </Panel>
     </>
   );
 }
 
-const Section = styled.section`
-  padding: 0 ${({ theme }) => theme.layout.gutter};
-  margin-bottom: ${({ theme }) => theme.space(10)};
+/** 처음 불러올 때 자리를 잡아 두는 회색 블록 (레이아웃이 튀지 않도록) */
+function Skeleton() {
+  return (
+    <div aria-hidden>
+      <SkeletonCard />
+      {[0, 1, 2, 3].map((i) => (
+        <SkeletonRow key={i}>
+          <SkeletonBlock $w="20px" $h="20px" />
+          <SkeletonBlock $w="40px" $h="60px" />
+          <div style={{ flex: 1 }}>
+            <SkeletonBlock $w="60%" $h="14px" />
+            <SkeletonBlock $w="40%" $h="12px" style={{ marginTop: 6 }} />
+          </div>
+        </SkeletonRow>
+      ))}
+    </div>
+  );
+}
+
+/* ───────── 스타일 ───────── */
+
+const fadeIn = keyframes`
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
 `;
 
-const SectionHead = styled.div`
+const shimmer = keyframes`
+  0%   { opacity: 0.55; }
+  50%  { opacity: 1; }
+  100% { opacity: 0.55; }
+`;
+
+const reducedMotion = css`
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
+
+const Controls = styled.div`
+  padding: 0 ${({ theme }) => theme.layout.gutter} ${({ theme }) => theme.space(4)};
+  background: ${({ theme }) => theme.colors.background};
+`;
+
+const CaptionRow = styled.div`
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin-bottom: ${({ theme }) => theme.space(3)};
+  gap: ${({ theme }) => theme.space(2)};
+  min-height: 36px;
 `;
 
-const SectionTitle = styled.h2`
-  font-size: ${({ theme }) => theme.fontSize.lg};
+const Caption = styled.p`
+  font-size: ${({ theme }) => theme.fontSize.sm};
+  color: ${({ theme }) => theme.colors.textSecondary};
+  word-break: keep-all;
+`;
+
+const MonthStepper = styled.div`
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius.pill};
+`;
+
+const StepButton = styled.button`
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: ${({ theme }) => theme.colors.textPrimary};
+
+  &:disabled {
+    color: ${({ theme }) => theme.colors.textTertiary};
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  &:active:not(:disabled) {
+    background: ${({ theme }) => theme.colors.surfaceMuted};
+  }
+`;
+
+const MonthText = styled.span`
+  min-width: 82px;
+  text-align: center;
+  font-size: ${({ theme }) => theme.fontSize.sm};
   font-weight: 700;
-  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
 `;
 
-const SectionMeta = styled.span`
-  font-size: 12px;
-  color: ${({ theme }) => theme.colors.textTertiary};
+const Panel = styled.section`
+  padding: 0 ${({ theme }) => theme.layout.gutter} ${({ theme }) => theme.space(10)};
+  animation: ${fadeIn} 220ms cubic-bezier(0.2, 0, 0, 1);
+  ${reducedMotion}
 `;
 
 /* 1위: 딥그린 배경의 하이라이트 카드 */
@@ -154,6 +357,10 @@ const ChampionCard = styled.article`
   background:
     radial-gradient(circle at 100% 0%, rgba(255, 255, 255, 0.12), transparent 50%),
     ${({ theme }) => theme.colors.accent};
+`;
+
+const ChampionCover = styled.div`
+  flex-shrink: 0;
 `;
 
 const ChampionInfo = styled.div`
@@ -175,36 +382,93 @@ const ChampionBadge = styled.span`
   background: ${({ theme }) => theme.colors.onAccent};
 `;
 
-const ChampionTitle = styled.h3`
+const ChampionTitle = styled.h2`
   margin-top: ${({ theme }) => theme.space(3)};
   font-size: ${({ theme }) => theme.fontSize.xl};
   font-weight: 800;
   letter-spacing: -0.04em;
+  word-break: keep-all;
 `;
 
 const ChampionAuthor = styled.p`
   font-size: ${({ theme }) => theme.fontSize.sm};
   opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `;
 
-const ChampionCount = styled.p`
+const ChampionScore = styled.p`
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: ${({ theme }) => theme.space(4)};
   font-size: ${({ theme }) => theme.fontSize.sm};
   font-weight: 600;
+  word-break: keep-all;
+
+  svg {
+    flex-shrink: 0;
+  }
+`;
+
+const Yes24Link = styled.a`
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 3px;
+  margin-top: ${({ theme }) => theme.space(2)};
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.8;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+`;
+
+const ChampionQuote = styled.blockquote`
+  margin-top: ${({ theme }) => theme.space(3)};
+  padding: ${({ theme }) => theme.space(4)};
+  border: 1px solid ${({ theme }) => theme.colors.accent};
+  border-radius: ${({ theme }) => theme.radius.lg};
+  background: ${({ theme }) => theme.colors.accentSoft};
+`;
+
+const QuoteText = styled.p`
+  font-family: ${({ theme }) => theme.font.serif};
+  font-size: 16px;
+  line-height: 1.7;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+`;
+
+const QuoteMeta = styled.p`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: ${({ theme }) => theme.space(2)};
+  font-size: 12.5px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 700;
+    color: ${({ theme }) => theme.colors.accent};
+  }
 `;
 
 const List = styled.ol`
   margin-top: ${({ theme }) => theme.space(2)};
 `;
 
-const BookRow = styled.li`
+const Row = styled.li`
   display: flex;
   align-items: center;
   gap: ${({ theme }) => theme.space(4)};
   padding: ${({ theme }) => `${theme.space(3)} ${theme.space(1)}`};
+  animation: ${fadeIn} 260ms cubic-bezier(0.2, 0, 0, 1) both;
+  ${reducedMotion}
 
   & + & {
     border-top: 1px solid ${({ theme }) => theme.colors.border};
@@ -212,11 +476,12 @@ const BookRow = styled.li`
 `;
 
 const RankNumber = styled.span`
-  width: 20px;
+  width: 22px;
+  flex-shrink: 0;
   text-align: center;
   font-size: ${({ theme }) => theme.fontSize.lg};
   font-weight: 800;
-  color: ${({ theme }) => theme.colors.accent};
+  color: ${({ $top, theme }) => ($top ? theme.colors.accent : theme.colors.textTertiary)};
   font-variant-numeric: tabular-nums;
 `;
 
@@ -228,6 +493,9 @@ const RowText = styled.div`
 const RowTitle = styled.p`
   font-weight: 700;
   letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `;
 
 const RowSub = styled.p`
@@ -238,7 +506,11 @@ const RowSub = styled.p`
   white-space: nowrap;
 `;
 
-const Count = styled.span`
+const RowQuote = styled(RowSub)`
+  font-family: ${({ theme }) => theme.font.serif};
+`;
+
+const Score = styled.span`
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -249,54 +521,29 @@ const Count = styled.span`
   font-variant-numeric: tabular-nums;
 `;
 
-const QuoteList = styled.ol`
-  display: flex;
-  flex-direction: column;
-  gap: ${({ theme }) => theme.space(3)};
+const Source = styled.p`
+  margin-top: ${({ theme }) => theme.space(4)};
+  text-align: right;
+  font-size: 11px;
+  color: ${({ theme }) => theme.colors.textTertiary};
 `;
 
-const QuoteItem = styled.li`
-  padding: ${({ theme }) => theme.space(5)};
-  border: 1px solid ${({ $first, theme }) => ($first ? theme.colors.accent : theme.colors.border)};
+const SkeletonBlock = styled.div`
+  width: ${({ $w }) => $w};
+  height: ${({ $h }) => $h};
+  border-radius: 6px;
+  background: ${({ theme }) => theme.colors.surfaceMuted};
+  animation: ${shimmer} 1.2s ease-in-out infinite;
+  ${reducedMotion}
+`;
+
+const SkeletonCard = styled(SkeletonBlock).attrs({ $w: '100%', $h: '172px' })`
   border-radius: ${({ theme }) => theme.radius.lg};
-  background: ${({ $first, theme }) => ($first ? theme.colors.accentSoft : theme.colors.surface)};
 `;
 
-const QuoteRank = styled.span`
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: ${({ theme }) => theme.fontSize.sm};
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: ${({ $first, theme }) => ($first ? theme.colors.accent : theme.colors.textTertiary)};
-`;
-
-const QuoteText = styled.p`
-  margin: ${({ theme }) => `${theme.space(2)} 0 ${theme.space(4)}`};
-  font-family: ${({ theme }) => theme.font.serif};
-  font-size: 16px;
-  line-height: 1.7;
-  letter-spacing: -0.02em;
-  word-break: keep-all;
-`;
-
-const QuoteFooter = styled.div`
+const SkeletonRow = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: ${({ theme }) => theme.space(3)};
-  font-size: 12.5px;
-  color: ${({ theme }) => theme.colors.textSecondary};
-
-  > span:first-child {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  strong {
-    color: ${({ theme }) => theme.colors.textPrimary};
-  }
+  gap: ${({ theme }) => theme.space(4)};
+  padding: ${({ theme }) => `${theme.space(3)} ${theme.space(1)}`};
 `;
