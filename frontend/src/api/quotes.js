@@ -8,6 +8,25 @@ import { apiFetch } from './client';
 /** @returns {Promise<{ content: object[], pageNumber, pageSize, totalElements, totalPages, first, last }>} */
 export const fetchFeed = ({ page = 0, size = 30 } = {}) => apiFetch(`/api/quotes?page=${page}&size=${size}`);
 
+/** 검색 기준 — 서버의 searchType 값 */
+export const SEARCH_TYPES = {
+  BOOK_TITLE: 'BOOK_TITLE', // 책 제목
+  USER: 'USER', // 작성자 닉네임
+  AUTHOR: 'AUTHOR', // 저자
+};
+
+/**
+ * 커뮤니티 검색 — 고른 기준에 검색어가 들어간 공개 글 (최신순, 대소문자 구분 없음).
+ * 상황 태그를 함께 넘기면 그 태그 글 중에서만 찾아요. 차단한 사람의 글은 빠져요.
+ * @param {{ searchType: string, keyword: string, tagId?: number|null, page?: number, size?: number }} params
+ * @returns {Promise<{ content: object[], pageNumber, totalElements, last, ... }>}
+ */
+export const searchQuotes = ({ searchType, keyword, tagId = null, page = 0, size = 20 }) => {
+  const params = new URLSearchParams({ searchType, keyword, page: String(page), size: String(size) });
+  if (tagId != null) params.set('tagIds', String(tagId));
+  return apiFetch(`/api/quotes?${params}`);
+};
+
 /** 글 하나 (알림에서 열 때) — 지워졌으면 404 QUOTE_NOT_FOUND */
 export const fetchQuote = (quoteId) => apiFetch(`/api/quotes/${quoteId}`);
 

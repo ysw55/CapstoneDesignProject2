@@ -86,4 +86,42 @@ public interface QuoteRepository extends JpaRepository<Quote, Long> {
               AND NOT EXISTS (SELECT qr.id FROM QuoteReport qr WHERE qr.reporter.id = :viewerId AND qr.quote = q)
             """)
     Page<Quote> findByTagIds(@Param("viewerId") Long viewerId, @Param("tagIds") List<Long> tagIds, Pageable pageable);
+
+    /**
+     * 커뮤니티 검색 — 책 제목 · 저자 · 작성자 닉네임 중 하나({@code field})에 {@code pattern} 이 들어간 공개 글.
+     *
+     * <p>{@code pattern} 은 이미 소문자 + {@code %…%} 로 감싸고 {@code %, _, !} 를 {@code !} 로 이스케이프한 값이에요.
+     * (MySQL 문자열에서 역슬래시가 특수 문자라 이스케이프 문자로 {@code !} 를 써요)
+     * 태그를 고르지 않았으면 {@code allTags = true} 로 태그 조건을 건너뛰어요. 차단·신고 규칙은 피드와 같아요.
+     */
+    @Query(value = """
+            SELECT q FROM Quote q
+            JOIN FETCH q.user u
+            JOIN FETCH q.book b
+            WHERE q.isPublic = true
+              AND ((:field = 'BOOK_TITLE' AND LOWER(b.title) LIKE :pattern ESCAPE '!')
+                OR (:field = 'AUTHOR' AND LOWER(b.author) LIKE :pattern ESCAPE '!')
+                OR (:field = 'USER' AND LOWER(u.username) LIKE :pattern ESCAPE '!'))
+              AND (:allTags = true OR q.id IN (SELECT qtm.quote.id FROM QuoteTagMap qtm WHERE qtm.tag.id IN :tagIds))
+              AND NOT EXISTS (SELECT ub.id FROM UserBlock ub WHERE ub.blocker.id = :viewerId AND ub.blocked = q.user)
+              AND NOT EXISTS (SELECT qr.id FROM QuoteReport qr WHERE qr.reporter.id = :viewerId AND qr.quote = q)
+            """,
+            countQuery = """
+            SELECT COUNT(q) FROM Quote q
+            JOIN q.user u
+            JOIN q.book b
+            WHERE q.isPublic = true
+              AND ((:field = 'BOOK_TITLE' AND LOWER(b.title) LIKE :pattern ESCAPE '!')
+                OR (:field = 'AUTHOR' AND LOWER(b.author) LIKE :pattern ESCAPE '!')
+                OR (:field = 'USER' AND LOWER(u.username) LIKE :pattern ESCAPE '!'))
+              AND (:allTags = true OR q.id IN (SELECT qtm.quote.id FROM QuoteTagMap qtm WHERE qtm.tag.id IN :tagIds))
+              AND NOT EXISTS (SELECT ub.id FROM UserBlock ub WHERE ub.blocker.id = :viewerId AND ub.blocked = q.user)
+              AND NOT EXISTS (SELECT qr.id FROM QuoteReport qr WHERE qr.reporter.id = :viewerId AND qr.quote = q)
+            """)
+    Page<Quote> search(@Param("viewerId") Long viewerId,
+                       @Param("field") String field,
+                       @Param("pattern") String pattern,
+                       @Param("allTags") boolean allTags,
+                       @Param("tagIds") List<Long> tagIds,
+                       Pageable pageable);
 }
