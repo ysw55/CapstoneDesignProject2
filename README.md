@@ -40,7 +40,10 @@ capstone-design/
 │  │  └─ global/      # 보안 설정, 공통 예외 처리, 시연용 샘플 데이터
 │  ├─ src/main/resources/application.yml
 │  └─ src/test/                       # 단위 · 통합 테스트 (H2)
-└─ frontend/                       # React + Vite
+├─ database/
+│  └─ schema.sql                   # DB 스키마 (테이블 구조만, 데이터 없음)
+├─ deploy/                         # 오라클 클라우드 배포 (docker compose · Caddy)
+└─ frontend/                       # React + Vite (android/ = Capacitor 안드로이드 앱)
    └─ src/
       ├─ api/         # 백엔드 API 호출 (JWT 자동 첨부)
       ├─ context/     # 로그인 상태, 피드 · 책장 데이터
@@ -70,6 +73,8 @@ CREATE DATABASE IF NOT EXISTS bookcanvas
 ```
 
 > 테이블은 JPA가 자동으로 만듭니다(`ddl-auto: update`). SQL 스크립트를 따로 실행할 필요가 없습니다.
+> 테이블 구조만 보고 싶거나 직접 만들고 싶다면 [`database/schema.sql`](database/schema.sql) 을 쓰세요 (16개 테이블, 데이터 없음):
+> `mysql -u root -p bookcanvas < database/schema.sql`
 
 ### 3. 비밀 설정 파일 만들기 ⚠️ 필수
 
