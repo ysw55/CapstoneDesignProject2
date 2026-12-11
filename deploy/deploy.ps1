@@ -58,6 +58,9 @@ try {
 
     # 재시작
     Invoke-Remote ssh @($target, 'cd ~/heunjeok && sudo docker compose up -d --build && sudo docker image prune -f >/dev/null')
+    # site 폴더를 통째로 바꿔 끼웠으므로, 켜져 있던 Caddy 는 지워진 옛 폴더를 계속 보고 있어요(→ 404).
+    # 다시 시작해서 새 site 폴더를 보게 해요.
+    Invoke-Remote ssh @($target, 'cd ~/heunjeok && sudo docker compose restart caddy')
 } finally {
     Pop-Location
 }
